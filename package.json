@@ -1,6 +1,6 @@
 {
   "name": "econekoapp",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -8,29 +8,35 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit",
-    "fix-deps": "expo install --fix"
+    "fix-deps": "expo install --fix",
+    "build:dev": "eas build --profile development --platform android"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "*",
     "@react-native-community/datetimepicker": "*",
     "expo": "~58.0.0",
+    "expo-clipboard": "*",
     "expo-constants": "*",
+    "expo-dev-client": "*",
     "expo-document-picker": "*",
+    "expo-haptics": "*",
     "expo-linear-gradient": "*",
     "expo-linking": "*",
+    "expo-quick-actions": "*",
     "expo-router": "*",
     "expo-secure-store": "*",
     "expo-status-bar": "*",
-    "expo-clipboard": "*",
     "lucide-react-native": "*",
     "nativewind": "^4.2.7",
     "react": "*",
     "react-native": "*",
+    "react-native-android-widget": "*",
+    "react-native-audio-api": "*",
     "react-native-reanimated": "*",
-    "react-native-worklets": "*",
     "react-native-safe-area-context": "*",
     "react-native-screens": "*",
     "react-native-svg": "*",
+    "react-native-worklets": "*",
     "tailwindcss": "^3.4.17"
   },
   "devDependencies": {

@@ -6,6 +6,7 @@ import { request } from '../lib/apiClient';
 import { useAuth } from '../context/AuthContext';
 import AddIncomeModal from '../components/dashboard/AddIncomeModal';
 import DashboardHome from '../components/dashboard/DashboardHome';
+import { CallNekoCard } from '../components/neko/CallNeko';
 import { Screen } from '../components/ui/Screen';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ActionButton } from '../components/ui/buttons';
@@ -99,7 +100,7 @@ export default function DashboardScreen() {
 
   return (
     <Screen
-      contentClassName="p-4 gap-6 pb-10"
+      contentClassName="p-4 gap-6 pb-28"
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
@@ -142,6 +143,9 @@ export default function DashboardScreen() {
           <Text className="text-sm font-bold text-neutral-500">Salir</Text>
         </Pressable>
       </View>
+
+      {/* Anotar por voz es lo más rápido: la llamada va arriba, antes de los números */}
+      <CallNekoCard />
 
       {summary && <DashboardHome data={summary} />}
     </Screen>

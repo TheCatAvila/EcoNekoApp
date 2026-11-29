@@ -8,12 +8,54 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.thecatavila.econeko"
+      "bundleIdentifier": "com.thecatavila.econeko",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "EcoNeko usa el micrófono para que hables con NekoAI durante la llamada."
+      }
     },
     "android": {
-      "package": "com.thecatavila.econeko"
+      "package": "com.thecatavila.econeko",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-dev-client",
+      "react-native-audio-api",
+      [
+        "expo-quick-actions",
+        {
+          "androidIcons": {
+            "neko_call": {
+              "foregroundImage": "./assets/shortcuts/neko_call.png",
+              "backgroundColor": "#22c55e"
+            }
+          }
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "NekoCall",
+              "label": "Llamar a NekoAI",
+              "description": "Toca y dile a NekoAI lo que compraste",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "previewImage": "./assets/widget/neko-call-preview.png",
+              "updatePeriodMillis": 0,
+              "resizeMode": "horizontal|vertical"
+            }
+          ]
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": false
     }

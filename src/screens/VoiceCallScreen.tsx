@@ -1,0 +1,298 @@
+import { useEffect, useRef } from 'react';
+import { ActivityIndicator, Animated, BackHandler, Easing, Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import * as Haptics from 'expo-haptics';
+import { AlertCircle, Cat, CheckCircle2, Mic, MicOff, Phone, PhoneOff, Sparkles } from 'lucide-react-native';
+import { useVoiceCall, type VoiceCallStatus, type VoiceCallSummary } from '../hooks/useVoiceCall';
+import { toolStatusLabel } from '../services/voiceService';
+import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
+import DraftQuickCard from '../components/ai/DraftQuickCard';
+import { markDraftsInboxShown } from '../components/ai/DraftsInbox';
+import { Gradient } from '../components/ui/Gradient';
+import { brandGradient, colors } from '../components/ui/theme';
+
+interface Props {
+  /** Cierra la pantalla (volver a la app). */
+  onClose: () => void;
+}
+
+const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+const STATUS_TEXT: Record<VoiceCallStatus, string> = {
+  idle: 'Llamando a NekoAI…',
+  connecting: 'Llamando a NekoAI…',
+  listening: 'Te escucho…',
+  thinking: 'Revisando tus números…',
+  speaking: 'NekoAI está hablando',
+  ending: 'Cortando…',
+  ended: 'Llamada terminada',
+  error: 'No se pudo completar la llamada',
+};
+
+/**
+ * Pantalla de llamada con NekoAI (port de NekoVoiceCall de la web). Se abre desde el botón de
+ * llamada, el widget del escritorio o el atajo del ícono (econeko://llamar) y llama al tiro.
+ */
+export default function VoiceCallScreen({ onClose }: Props) {
+  const call = useVoiceCall();
+  const { status, summary, start, hangUp } = call;
+  const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    // Los borradores de esta llamada se revisan aquí: la bandeja no se abre sola encima
+    markDraftsInboxShown();
+    start();
+  }, [start]);
+
+  // Al terminar: la bandeja y el aviso de borradores se actualizan
+  const savedRef = useRef(false);
+  useEffect(() => {
+    if (!summary || savedRef.current) return;
+    savedRef.current = true;
+    notifyDraftsChanged();
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  }, [summary]);
+
+  // Botón "atrás" de Android: durante la llamada corta; después, cierra
+  const inCall = ['connecting', 'listening', 'thinking', 'speaking', 'ending'].includes(status);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (inCall) hangUp();
+      else onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [inCall, hangUp, onClose]);
+
+  return (
+    <View className="flex-1 bg-neutral-950">
+      <StatusBar style="light" />
+      <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
+        {/* Encabezado */}
+        <View className="flex-row items-center justify-between px-5 pt-3">
+          <View>
+            <Text className="text-sm font-bold text-white">NekoAI</Text>
+            <Text className="text-xs text-neutral-400">
+              {status === 'connecting' ? 'Conectando…' : formatTime(summary?.seconds ?? call.elapsed)}
+            </Text>
+          </View>
+        </View>
+
+        {status === 'ended' && summary ? (
+          <CallSummary summary={summary} error={call.error} onDraftChange={call.updateSummaryDraft} onClose={onClose} />
+        ) : status === 'error' ? (
+          <View className="flex-1 items-center justify-center px-6">
+            <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-red-500/15">
+              <AlertCircle size={32} color={colors.red400} />
+            </View>
+            <Text className="mb-2 text-lg font-bold text-white">{STATUS_TEXT.error}</Text>
+            <Text className="mb-8 text-center text-sm text-neutral-400">{call.error}</Text>
+            <View className="flex-row gap-3">
+              <Pressable onPress={onClose} className="rounded-full bg-white/10 px-5 py-3 active:bg-white/20">
+                <Text className="text-sm font-bold text-white">Cerrar</Text>
+              </Pressable>
+              <Pressable onPress={start} className="flex-row items-center gap-2 rounded-full bg-green-500 px-5 py-3 active:bg-green-600">
+                <Phone size={16} color={colors.neutral900} />
+                <Text className="text-sm font-bold text-neutral-900">Volver a llamar</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <>
+            <View className="flex-1 items-center justify-center px-6">
+              <Pressable
+                onPress={call.interrupt}
+                accessibilityLabel={status === 'speaking' ? 'Interrumpir a NekoAI' : 'NekoAI'}
+                disabled={status !== 'speaking'}
+              >
+                <CatAvatar status={status} level={call.micLevel} muted={call.muted} />
+              </Pressable>
+              <Text className="mt-8 text-base font-bold text-white" accessibilityLiveRegion="polite">
+                {call.muted && (status === 'listening' || status === 'thinking')
+                  ? 'Micrófono silenciado'
+                  : status === 'thinking' && call.toolName
+                    ? toolStatusLabel(call.toolName)
+                    : STATUS_TEXT[status]}
+              </Text>
+              {status === 'speaking' && <Text className="mt-1 text-xs text-neutral-500">Toca al gato para interrumpirlo</Text>}
+              {call.warning && <Text className="mt-2 text-xs text-amber-300">{call.warning}</Text>}
+              {call.error && <Text className="mt-2 text-center text-xs text-red-300">{call.error}</Text>}
+
+              {/* Transcripción en vivo */}
+              <ScrollView
+                ref={scrollRef}
+                className="mt-6 max-h-[32%] w-full"
+                contentContainerClassName="gap-2 px-1"
+                onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+              >
+                {call.lines.length === 0 && status !== 'connecting' && (
+                  <Text className="pt-4 text-center text-sm text-neutral-500">
+                    Prueba con “gasté 12 mil en el Líder con débito” o “¿cuánto llevo gastado este mes?”
+                  </Text>
+                )}
+                {call.lines.map((line) => (
+                  <View key={line.id} className={`flex-row ${line.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                    <Text
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-5 ${
+                        line.role === 'user' ? 'bg-white/10 text-neutral-100' : 'text-neutral-300'
+                      } ${line.done ? '' : 'opacity-80'}`}
+                    >
+                      {line.text}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+
+              {/* Borradores que NekoAI dejó durante la llamada */}
+              {call.drafts.length > 0 && (
+                <View className="mt-4 w-full flex-row flex-wrap justify-center gap-2">
+                  {call.drafts.map((draft) => (
+                    <View key={draft.id} className="max-w-full flex-row items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1.5">
+                      <Sparkles size={14} color={colors.amber400} />
+                      <Text className="text-xs font-semibold text-amber-200" numberOfLines={1}>
+                        {draft.summary}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            {/* Controles */}
+            <View className="items-center gap-3 pb-6 pt-4">
+              <View className="flex-row items-center justify-center gap-8">
+                <Pressable
+                  onPress={call.toggleMute}
+                  disabled={status === 'connecting' || status === 'ending'}
+                  accessibilityLabel={call.muted ? 'Activar micrófono' : 'Silenciar micrófono'}
+                  className={`h-16 w-16 items-center justify-center rounded-full ${call.muted ? 'bg-white' : 'bg-white/10'} ${
+                    status === 'connecting' || status === 'ending' ? 'opacity-40' : ''
+                  }`}
+                >
+                  {call.muted ? <MicOff size={26} color={colors.neutral900} /> : <Mic size={26} color={colors.white} />}
+                </Pressable>
+                <Pressable
+                  onPress={hangUp}
+                  disabled={status === 'ending'}
+                  accessibilityLabel="Cortar llamada"
+                  className="h-20 w-20 items-center justify-center rounded-full bg-red-500 active:bg-red-600"
+                >
+                  {status === 'ending' ? <ActivityIndicator color={colors.white} /> : <PhoneOff size={30} color={colors.white} />}
+                </Pressable>
+              </View>
+              <Text className="px-8 text-center text-[11px] text-neutral-500">
+                Nada se registra por voz: al cortar revisas y confirmas los borradores.
+              </Text>
+            </View>
+          </>
+        )}
+      </SafeAreaView>
+    </View>
+  );
+}
+
+/** El gato de NekoAI: el anillo sigue tu voz cuando escucha y late cuando habla. */
+function CatAvatar({ status, level, muted }: { status: VoiceCallStatus; level: number; muted: boolean }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  const speakingOrConnecting = status === 'speaking' || status === 'connecting';
+
+  useEffect(() => {
+    if (!speakingOrConnecting) {
+      pulse.stopAnimation();
+      pulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.timing(pulse, { toValue: 1, duration: 1100, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [speakingOrConnecting, pulse]);
+
+  const listening = status === 'listening' && !muted;
+  const voiceScale = listening ? 1 + Math.min(level * 3.5, 0.45) : 1;
+
+  return (
+    <View className="h-44 w-44 items-center justify-center">
+      {speakingOrConnecting && (
+        <Animated.View
+          className={`absolute h-44 w-44 rounded-full ${status === 'speaking' ? 'bg-amber-400/30' : 'bg-white/15'}`}
+          style={{
+            opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
+            transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.25] }) }],
+          }}
+        />
+      )}
+      <View className="absolute h-40 w-40 rounded-full bg-white/10" style={{ transform: [{ scale: voiceScale }] }} />
+      <Gradient colors={brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="h-36 w-36 rounded-full p-1">
+        <View className="flex-1 items-center justify-center rounded-full bg-neutral-900">
+          {status === 'thinking' ? (
+            <ActivityIndicator size="large" color={colors.amber400} />
+          ) : (
+            <Cat size={60} color={colors.white} strokeWidth={1.5} />
+          )}
+        </View>
+      </Gradient>
+    </View>
+  );
+}
+
+/** Al cortar: los borradores de la llamada, para aceptarlos o rechazarlos ahí mismo. */
+function CallSummary({
+  summary,
+  error,
+  onDraftChange,
+  onClose,
+}: {
+  summary: VoiceCallSummary;
+  error: string | null;
+  onDraftChange: (draft: AiDraft) => void;
+  onClose: () => void;
+}) {
+  const pending = summary.drafts.filter((d) => d.status === 'pending').length;
+  const total = summary.drafts.length;
+
+  return (
+    <ScrollView className="flex-1" contentContainerClassName="p-4 pb-10">
+      <View className="rounded-3xl bg-white p-5">
+        <View className="mb-1 flex-row items-center gap-3">
+          <View className="h-10 w-10 items-center justify-center rounded-2xl bg-amber-100">
+            {total > 0 && pending === 0 ? <CheckCircle2 size={20} color={colors.green600} /> : <Cat size={20} color={colors.amber500} />}
+          </View>
+          <View className="flex-1">
+            <Text className="text-lg font-bold text-neutral-900">
+              {summary.reason === 'time_limit' ? 'Se cumplió el tiempo de la llamada' : 'Llamada terminada'}
+            </Text>
+            <Text className="text-xs text-neutral-500">
+              {total === 0
+                ? 'NekoAI no dejó borradores en esta llamada.'
+                : pending === 0
+                  ? '¡Listo! Revisaste todos los borradores.'
+                  : `NekoAI te dejó ${pending === 1 ? '1 borrador' : `${pending} borradores`}. Nada se registra hasta que los confirmes.`}
+            </Text>
+          </View>
+        </View>
+
+        {error && <Text className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700">{error}</Text>}
+
+        {total > 0 && (
+          <View className="mt-5 gap-3">
+            {summary.drafts.map((draft) => (
+              <DraftQuickCard key={draft.id} draft={draft} onChange={onDraftChange} />
+            ))}
+          </View>
+        )}
+
+        <Pressable onPress={onClose} className="mt-6 items-center rounded-xl bg-neutral-900 py-3.5 active:bg-neutral-800">
+          <Text className="text-sm font-bold text-white">{pending > 0 ? 'Revisar después' : 'Listo'}</Text>
+        </Pressable>
+        {pending > 0 && (
+          <Text className="mt-3 text-center text-[11px] text-neutral-400">
+            Los pendientes te esperan en el inicio, en "Borradores por confirmar".
+          </Text>
+        )}
+      </View>
+    </ScrollView>
+  );
+}

@@ -1,0 +1,66 @@
+// src/services/voiceService.ts
+import { API_BASE_URL } from '../lib/apiClient';
+import { tokenStorage } from '../lib/storage';
+import type { AiDraft } from './aiDraftsService';
+
+/*
+ * Llamada de voz con NekoAI (igual que la web): WebSocket a /AiVoice/ws.
+ * En móvil la sesión va como Bearer en el handshake (React Native permite headers en WebSocket).
+ *   App → API: binario = audio PCM 16 kHz. Texto = { type: 'end' } (colgar) | { type: 'audio_end' } (silenciar).
+ *   API → App: binario = audio de NekoAI (PCM 24 kHz). Texto = VoiceServerMessage.
+ */
+
+export function getVoiceSocketUrl(): string {
+  const base = API_BASE_URL.replace(/\/+$/, '');
+  return `${base.replace(/^http/, 'ws')}/AiVoice/ws`;
+}
+
+/** Abre el WebSocket con el token de la sesión. */
+export async function openVoiceSocket(): Promise<WebSocket> {
+  const token = await tokenStorage.get().catch(() => null);
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  // El tercer parámetro (headers) es propio de React Native
+  const Socket = WebSocket as unknown as new (
+    url: string,
+    protocols?: string | string[] | null,
+    options?: { headers: Record<string, string> },
+  ) => WebSocket;
+  return new Socket(getVoiceSocketUrl(), null, { headers });
+}
+
+export type VoiceEndReason =
+  | 'user'
+  | 'assistant'
+  | 'time_limit'
+  | 'disconnected'
+  | 'gemini_closed'
+  | 'gemini_error'
+  | 'setup_failed'
+  | 'error';
+
+export type VoiceServerMessage =
+  | { type: 'ready'; conversationId: number; maxSeconds: number }
+  | { type: 'transcript'; role: 'user' | 'assistant'; text: string }
+  | { type: 'interrupted' }
+  | { type: 'turn_complete' }
+  | { type: 'tool'; name: string }
+  | { type: 'drafts'; drafts: AiDraft[] }
+  | { type: 'hangup'; reason?: 'time' }
+  | { type: 'ending'; reason: 'time'; secondsLeft: number }
+  | { type: 'error'; message: string }
+  | { type: 'summary'; conversationId: number | null; reason: VoiceEndReason; drafts: AiDraft[] };
+
+export type VoiceClientMessage = { type: 'end' } | { type: 'audio_end' };
+
+/** Qué está haciendo NekoAI mientras corre una herramienta (se muestra bajo el gato). */
+export function toolStatusLabel(name: string): string {
+  if (name.startsWith('proponer_') || name === 'descartar_borrador') return 'Preparando el borrador…';
+  if (name === 'analizar_documento') return 'Revisando tu documento…';
+  if (name.includes('cheque')) return 'Revisando tus cheques…';
+  if (name === 'listar_cuentas') return 'Revisando tus cuentas…';
+  if (name === 'proximos_pagos') return 'Revisando lo que viene por pagar…';
+  if (name === 'ingresos_esperados') return 'Revisando tus ingresos…';
+  if (name === 'ver_borradores_pendientes') return 'Revisando tus borradores…';
+  return 'Revisando tus números…';
+}
