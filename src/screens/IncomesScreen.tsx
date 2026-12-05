@@ -38,6 +38,7 @@ import { DarkButton } from '../components/ui/buttons';
 import { DateField, ErrorNote, Field, NumberInput } from '../components/ui/form';
 import AddIncomeModal, { type IncomeMode } from '../components/dashboard/AddIncomeModal';
 import { Screen } from '../components/ui/Screen';
+import NekoPageTip from '../components/neko/NekoPageTip';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ActionButton } from '../components/ui/buttons';
 import { confirm } from '../components/ui/feedback';
@@ -355,6 +356,7 @@ export default function IncomesScreen() {
           </>
         }
       />
+      <NekoPageTip pathname="/ingresos" />
 
       {/* Selector de mes */}
       <View className="flex-row items-center gap-2">

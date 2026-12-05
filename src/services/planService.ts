@@ -2,7 +2,11 @@ import { request } from '../lib/apiClient';
 import type { BillingCycle, PlanId } from '../config/plans';
 
 /*
- * Plan del usuario (EcoNekoApi → PlansController). El cobro es una suscripción de Mercado Pago:
+ * Plan del usuario (EcoNekoApi → PlansController). En la web el cobro es una suscripción de Mercado Pago;
+ * en la app, de Google Play (ver lib/playBilling.ts):
+ *   GET  /Plans/google-play/config     → GooglePlayConfig (ids de productos y el id ofuscado de la cuenta)
+ *   POST /Plans/google-play/purchases  { productId, purchaseToken } → UserPlan (la API verifica con Google)
+ * Y los de la web:
  *   GET  /Plans/me        → UserPlan
  *   POST /Plans/free      → UserPlan            (elegir Gratis / cancelar el plan pagado)
  *   POST /Plans/checkout  { planId, cycle }     → { redirectUrl }  (link de pago de Mercado Pago)
@@ -30,6 +34,21 @@ export interface UserPlan {
   trialDays: number;
   /** true si hay un pago iniciado hace poco que Mercado Pago aún no confirma. */
   hasPendingCheckout: boolean;
+  /** Dónde se paga el plan vigente (se administra ahí). null si es Gratis. */
+  provider?: 'mercadopago' | 'googleplay' | null;
+}
+
+export interface GooglePlayConfig {
+  /** false si este ambiente no tiene Google Play configurado en la API. */
+  enabled: boolean;
+  /** Se manda al comprar (obfuscatedAccountId): ata la compra a esta cuenta de EcoNeko. */
+  accountId: string;
+  /** { plus: 'econeko_plus', premium: 'econeko_premium' } */
+  products: Partial<Record<Exclude<PlanId, 'free'>, string>>;
+  /** { monthly: 'mensual', yearly: 'anual' } */
+  basePlans: Partial<Record<BillingCycle, string>>;
+  /** Oferta con la prueba gratis. */
+  trialOfferId: string;
 }
 
 export interface CheckoutResult {
@@ -45,3 +64,8 @@ export const startCheckout = (planId: Exclude<PlanId, 'free'>, cycle: BillingCyc
   request<CheckoutResult>('/Plans/checkout', { method: 'POST', body: { planId, cycle }, auth: true });
 
 export const syncMyPlan = () => request<UserPlan>('/Plans/sync', { method: 'POST', auth: true });
+
+export const getGooglePlayConfig = () => request<GooglePlayConfig>('/Plans/google-play/config', { auth: true });
+
+export const registerGooglePlayPurchase = (productId: string, purchaseToken: string) =>
+  request<UserPlan>('/Plans/google-play/purchases', { method: 'POST', body: { productId, purchaseToken }, auth: true });

@@ -1,5 +1,6 @@
 // src/lib/apiClient.ts
-import { tokenStorage } from './storage';
+import { refreshTokenStorage, tokenStorage, userStorage } from './storage';
+import type { User } from '../types/auth';
 import { emitAppEvent } from './events';
 
 // En Expo las variables públicas deben empezar con EXPO_PUBLIC_ (ver .env.example).
@@ -96,14 +97,117 @@ export function onUnauthorized(listener: Listener) {
   };
 }
 
+/* ---------------------------------------------------------------------------
+ * Sesión de la app
+ * El JWT dura 2 horas. Con la cabecera X-EcoNeko-Client la API entrega además un token de renovación
+ * (60 días desde el último uso): antes de que el JWT venza, o si una petición responde 401,
+ * se pide uno nuevo a /auth/refresh y la petición se repite sola. Solo si la renovación falla
+ * con 401 (token vencido o anulado) se cierra la sesión.
+ * ------------------------------------------------------------------------- */
+
+/** Identifica a la app ante la API (recibe token de renovación en vez de la cookie de la web). */
+const CLIENT_HEADERS = { 'X-EcoNeko-Client': 'app' } as const;
+
+/** Se renueva si al JWT le queda menos que esto. */
+const REFRESH_MARGIN_MS = 2 * 60_000;
+
+interface SessionTokens {
+  token: string;
+  refreshToken?: string | null;
+  user?: User | null;
+}
+
+/** Guarda los tokens que devolvió el login, el login con Google o la renovación. */
+export async function saveSessionTokens({ token, refreshToken, user }: SessionTokens) {
+  await tokenStorage.set(token);
+  if (refreshToken) await refreshTokenStorage.set(refreshToken);
+  if (user) await userStorage.set(user);
+}
+
+export async function clearSessionTokens() {
+  await Promise.all([tokenStorage.clear(), refreshTokenStorage.clear()]).catch(() => undefined);
+}
+
+/** Vencimiento del JWT (ms) leyendo su payload. Null si no se puede leer: entonces se confía en el 401. */
+function jwtExpiresAt(token: string): number | null {
+  try {
+    const part = token.split('.')[1];
+    const decode = (globalThis as { atob?: (data: string) => string }).atob;
+    if (!part || !decode) return null;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(decode(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+type RefreshResult = 'refreshed' | 'expired' | 'offline';
+let refreshInFlight: Promise<RefreshResult> | null = null;
+
 /**
- * La web autentica con la cookie "econeko_auth". React Native también guarda cookies
- * de forma nativa, pero además enviamos el token (si el login lo devolvió) como
- * Bearer, que es más confiable en móvil. El backend debe aceptar cualquiera de los dos.
+ * Renueva la sesión. Si varias peticiones lo piden a la vez, comparten la misma renovación
+ * (la API anula el token de renovación anterior al entregar uno nuevo).
+ */
+export function refreshSession(): Promise<RefreshResult> {
+  if (!refreshInFlight) {
+    refreshInFlight = doRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function doRefresh(): Promise<RefreshResult> {
+  const refreshToken = await refreshTokenStorage.get().catch(() => null);
+  if (!refreshToken) return 'expired';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...CLIENT_HEADERS },
+      body: JSON.stringify({ refreshToken }),
+      signal: controller.signal,
+    });
+  } catch {
+    return 'offline';
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const payload = await response.json().catch(() => null);
+  const data = payload?.data as { token?: string; refreshToken?: string; user?: User } | undefined;
+  if (response.ok && payload?.success !== false && data?.token) {
+    await saveSessionTokens({ token: data.token, refreshToken: data.refreshToken, user: data.user });
+    return 'refreshed';
+  }
+  // 401/400: el token venció o fue anulado. Otro error (ej: 503) no cierra la sesión: se reintenta después.
+  return response.status === 401 || response.status === 400 ? 'expired' : 'offline';
+}
+
+/** JWT vigente (lo renueva si está por vencer). Lo usa también la llamada de voz (WebSocket). */
+export async function getValidAccessToken(): Promise<string | null> {
+  const token = await tokenStorage.get().catch(() => null);
+  if (!token) return null;
+
+  const expiresAt = jwtExpiresAt(token);
+  if (expiresAt !== null && expiresAt - Date.now() < REFRESH_MARGIN_MS) {
+    const result = await refreshSession();
+    if (result === 'refreshed') return tokenStorage.get().catch(() => null);
+  }
+  return token;
+}
+
+/**
+ * La web autentica con la cookie "econeko_auth"; la app manda el JWT como Bearer
+ * (si viene la cabecera, la API la prefiere a cualquier cookie que haya guardado el teléfono).
  */
 export async function getAuthHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = await tokenStorage.get().catch(() => null);
+  const headers: Record<string, string> = { Accept: 'application/json', ...CLIENT_HEADERS };
+  const token = await getValidAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
@@ -114,6 +218,8 @@ interface RequestOptions {
   auth?: boolean;
   /** Para subir archivos (multipart). Si se pasa, se ignora `body`. */
   formData?: FormData;
+  /** Interno: la petición ya se repitió tras renovar la sesión. */
+  retried?: boolean;
 }
 
 function extractErrors(payload: any): string[] {
@@ -142,8 +248,9 @@ function extractFieldErrors(payload: any): Record<string, string[]> {
 
 export async function request<T>(
   path: string,
-  { method = 'GET', body, auth = false, formData }: RequestOptions = {},
+  options: RequestOptions = {},
 ): Promise<T> {
+  const { method = 'GET', body, auth = false, formData, retried = false } = options;
   const headers = await getAuthHeaders();
   if (!formData) headers['Content-Type'] = 'application/json';
 
@@ -183,6 +290,14 @@ export async function request<T>(
 
   if (!response.ok || payload?.success === false) {
     if (response.status === 401 && (auth || formData)) {
+      // El JWT venció (ej: el teléfono estuvo dormido): se renueva y se repite la petición una vez
+      if (!retried) {
+        const result = await refreshSession();
+        if (result === 'refreshed') return request<T>(path, { ...options, retried: true });
+        if (result === 'offline') {
+          throw new ApiError('No pudimos renovar tu sesión. Revisa tu conexión e inténtalo de nuevo.', 0);
+        }
+      }
       unauthorizedListeners.forEach((listener) => listener());
     }
 

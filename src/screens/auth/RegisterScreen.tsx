@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Mail, User } from 'lucide-react-native';
 import { authService } from '../../services/authService';
 import { ApiError } from '../../lib/apiClient';
-import { pendingEmailStorage } from '../../lib/storage';
+import { pendingEmailStorage, planOnboardingStorage } from '../../lib/storage';
 import { isStrongPassword, isValidEmail } from '../../lib/validation';
 import AuthLayout, { FooterLink } from '../../components/auth/AuthLayout';
 import {
@@ -15,6 +15,9 @@ import {
   TextField,
 } from '../../components/auth/ui';
 import { Banner } from '../../components/ui/feedback';
+import GoogleSignInButton, { AuthDivider } from '../../components/auth/GoogleSignInButton';
+import GoogleConsentModal from '../../components/legal/GoogleConsentModal';
+import { useGoogleAuth } from '../../hooks/useGoogleAuth';
 import ConsentCheckboxes, { CONSENT_REQUIRED_MESSAGE } from '../../components/legal/ConsentCheckboxes';
 import { emptyConsentChoices, hasAllRequired, toConsentDecisions } from '../../services/consentService';
 import type { ConsentChoices } from '../../types/consent';
@@ -65,6 +68,8 @@ export default function RegisterScreen() {
   const [loading, setLoading] = useState(false);
   // Checks de consentimiento: siempre parten desmarcados
   const [consent, setConsent] = useState<ConsentChoices>(emptyConsentChoices);
+  // Si ya marcó los checks y luego usa Google, se envían junto al token (no se le pregunta de nuevo)
+  const google = useGoogleAuth({ consent });
 
   const handleConsentChange = (next: ConsentChoices) => {
     setConsent(next);
@@ -96,6 +101,8 @@ export default function RegisterScreen() {
       });
 
       pendingEmailStorage.set(email);
+      // Al iniciar sesión por primera vez lo llevamos a elegir plan
+      await planOnboardingStorage.set(email).catch(() => undefined);
       router.push({ pathname: '/verify-email', params: { email } });
     } catch (err) {
       setServerError(
@@ -119,6 +126,11 @@ export default function RegisterScreen() {
         />
       }
     >
+      {/* Google arriba: es el camino más corto y el formulario es largo */}
+      {!!google.error && <Banner>{google.error}</Banner>}
+      <GoogleSignInButton onPress={google.signIn} loading={google.loading} disabled={loading} label="Crear cuenta con Google" />
+      <AuthDivider />
+
       <View className="flex-row gap-4">
         <View className="flex-1">
           <TextField
@@ -181,9 +193,12 @@ export default function RegisterScreen() {
 
       {!!serverError && <Banner>{serverError}</Banner>}
 
-      <SubmitButton onPress={handleSubmit} loading={loading} loadingText="Creando cuenta...">
+      <SubmitButton onPress={handleSubmit} loading={loading} loadingText="Creando cuenta..." disabled={google.loading}>
         Crear cuenta
       </SubmitButton>
+
+      {/* Cuenta nueva con Google sin los checks marcados: se piden antes de crearla */}
+      <GoogleConsentModal prompt={google.consentPrompt} />
     </AuthLayout>
   );
 }

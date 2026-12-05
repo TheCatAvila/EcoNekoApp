@@ -5,7 +5,7 @@ import { Screen } from '../../src/components/ui/Screen';
 import { LoadingView } from '../../src/components/ui/feedback';
 
 export default function GuestLayout() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, homeRoute } = useAuth();
 
   if (isLoading) {
     return (
@@ -15,7 +15,8 @@ export default function GuestLayout() {
     );
   }
 
-  if (user) return <Redirect href="/dashboard" />;
+  // Recién registrado (primer ingreso) va a elegir plan; si no, a Inicio
+  if (user) return <Redirect href={homeRoute} />;
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }

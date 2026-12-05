@@ -23,6 +23,7 @@ import TransactionEditModal, { type EditableTransaction } from '../components/tr
 import { TransactionActionsContext } from '../components/transactions/TransactionActions';
 import { Screen } from '../components/ui/Screen';
 import { confirm } from '../components/ui/feedback';
+import NekoPageTip from '../components/neko/NekoPageTip';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ActionButton } from '../components/ui/buttons';
 import { SegmentedTabs } from '../components/ui/form';
@@ -145,6 +146,7 @@ export default function ExpensesScreen() {
             />
           }
         />
+        <NekoPageTip pathname="/egresos" />
 
         <SegmentedTabs
           value={view}

@@ -24,8 +24,9 @@ export const authService = {
   verifyEmail: (dto: VerifyEmailRequest) =>
     request<null>('/auth/verify-email', { method: 'POST', body: dto }),
 
-  /** Borra la cookie de sesión en el backend. */
-  logout: () => request<null>('/auth/logout', { method: 'POST' }),
+  /** Cierra la sesión en el backend: anula el token de renovación de este teléfono. */
+  logout: (refreshToken?: string | null) =>
+    request<null>('/auth/logout', { method: 'POST', body: refreshToken ? { refreshToken } : {} }),
 
   /** Reenvía el código de verificación (el backend aplica un cooldown de 30 s). */
   resendVerification: (email: string) =>

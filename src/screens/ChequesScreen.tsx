@@ -20,6 +20,7 @@ import { onAppEvents } from '../lib/events';
 import AddChequeModal from '../components/cheques/AddChequeModal';
 import ChequeDateModal from '../components/cheques/ChequeDateModal';
 import NekoUploadHint from '../components/neko/NekoUploadHint';
+import NekoPageTip from '../components/neko/NekoPageTip';
 import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
 import {
   changeChequeDate,
@@ -248,6 +249,7 @@ export default function ChequesScreen() {
           />
         }
       />
+      <NekoPageTip pathname="/cheques" />
 
       {/* Resumen */}
       <View className="gap-3">

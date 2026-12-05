@@ -26,6 +26,7 @@ import StatementsModal from '../components/statements/StatementsModal';
 import ReconcileModal from '../components/reconciliation/ReconcileModal';
 import ConfirmDeleteModal from '../components/ui/ConfirmDeleteModal';
 import NekoUploadHint from '../components/neko/NekoUploadHint';
+import NekoPageTip from '../components/neko/NekoPageTip';
 import LoanCard from '../components/loans/LoanCard';
 import AddLoanModal from '../components/loans/AddLoanModal';
 import PayLoanModal from '../components/loans/PayLoanModal';
@@ -403,6 +404,7 @@ export default function CardsScreen() {
           </>
         }
       />
+      <NekoPageTip pathname="/tarjetas" />
 
       {!!error && (
         <View className="flex-row items-center gap-3 rounded-2xl border border-red-100 bg-red-50 p-4">

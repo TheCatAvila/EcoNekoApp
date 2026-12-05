@@ -15,6 +15,9 @@ export interface AuthResponse {
   user: User;
   /** true solo si el login con Google acaba de crear la cuenta */
   isNewUser?: boolean;
+  /** Solo para la app (cabecera X-EcoNeko-Client): renueva la sesión cuando el token vence. */
+  refreshToken?: string | null;
+  refreshTokenExpiresAt?: string | null;
 }
 
 // Espeja GoogleLoginDto

@@ -9,6 +9,7 @@ import { LoadingView } from '../../src/components/ui/feedback';
 import { colors } from '../../src/components/ui/theme';
 import { CallNekoFab } from '../../src/components/neko/CallNeko';
 import DraftsInbox from '../../src/components/ai/DraftsInbox';
+import ConsentGate from '../../src/components/legal/ConsentGate';
 import { PlanProvider } from '../../src/context/PlanContext';
 import { CreditsProvider } from '../../src/context/CreditsContext';
 import { NekoChatProvider } from '../../src/context/NekoChatContext';
@@ -36,6 +37,8 @@ export default function AppLayout() {
         <NekoChatProvider>
           <View className="flex-1">
             <Tabs
+              // "Atrás" vuelve a la pantalla anterior (ej: Reportes → Mi cuenta), no siempre al Inicio
+              backBehavior="history"
               screenOptions={{
                 headerShown: false,
                 tabBarActiveTintColor: colors.red500,
@@ -88,9 +91,15 @@ export default function AppLayout() {
                   tabBarIcon: ({ color, size }) => <Sparkles color={color} size={size} />,
                 }}
               />
+              {/* Fuera de la barra: se llega desde Inicio (plan y Mi cuenta) */}
+              <Tabs.Screen name="planes" options={{ href: null, title: 'Planes' }} />
+              <Tabs.Screen name="reportes" options={{ href: null, title: 'Reportes' }} />
+              <Tabs.Screen name="cuenta" options={{ href: null, title: 'Mi cuenta' }} />
             </Tabs>
             {pathname !== '/asistente' && <CallNekoFab />}
             <DraftsInbox />
+            {/* Aceptación de la política vigente (cuentas antiguas o política actualizada) */}
+            <ConsentGate />
           </View>
         </NekoChatProvider>
       </CreditsProvider>

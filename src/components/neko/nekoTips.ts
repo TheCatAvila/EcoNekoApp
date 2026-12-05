@@ -1,6 +1,7 @@
 /*
  * Textos de NekoAI por página (etapa 6a): el tip del encabezado, los consejos de la burbuja del
  * gato y las preguntas sugeridas del panel. Base para el futuro asistente "tipo clip".
+ * En el teléfono los documentos se suben (no se arrastran): los banners lo dicen así.
  */
 
 export interface PageTips {
@@ -13,7 +14,7 @@ export interface PageTips {
 }
 
 const GENERIC: PageTips = {
-  banner: 'Arrastra tu estado de cuenta, cartola o boleta a cualquier parte de la página y NekoAI lo registra por ti.',
+  banner: 'Sube tu estado de cuenta, cartola o boleta y NekoAI lo registra por ti.',
   bubbles: [
     'Puedo leer tus estados de cuenta, cartolas y boletas. Arrástralos a la página.',
     'Dime "anota un café de $3.500 con débito" y lo dejo listo para confirmar.',
@@ -24,7 +25,7 @@ const GENERIC: PageTips = {
 
 export const PAGE_TIPS: Record<string, PageTips> = {
   '/dashboard': {
-    banner: 'Sube tu estado de cuenta o cartola y NekoAI registra los movimientos por ti. Arrástralo aquí o usa el botón.',
+    banner: 'Sube tu estado de cuenta o cartola y NekoAI registra los movimientos por ti.',
     bubbles: [
       '¿Quieres saber cuánto puedes gastar hoy? Pregúntame.',
       'Si me pasas la cartola del banco, cuadro tus movimientos del mes.',
@@ -33,7 +34,7 @@ export const PAGE_TIPS: Record<string, PageTips> = {
     prompts: ['¿Cómo va mi mes?', '¿Cuánto puedo gastar hoy?', '¿Qué tengo que pagar esta semana?'],
   },
   '/egresos': {
-    banner: '¿Tienes la boleta o el estado de cuenta? Arrástralo a la página y NekoAI anota los gastos con su categoría.',
+    banner: '¿Tienes la boleta o el estado de cuenta? Súbelo y NekoAI anota los gastos con su categoría.',
     bubbles: [
       'Sácale una foto a la boleta y suéltala aquí: la anoto con su categoría.',
       'Puedo anotar varios gastos de una: "un café de 3500 y un almuerzo de 8000 con débito".',
@@ -42,7 +43,7 @@ export const PAGE_TIPS: Record<string, PageTips> = {
     prompts: ['¿En qué gasté más este mes?', 'Anota un almuerzo de $8.000 con débito', 'Borra el último gasto que anoté'],
   },
   '/ingresos': {
-    banner: 'Arrastra tu liquidación de sueldo y NekoAI registra el ingreso en tu cuenta.',
+    banner: 'Sube tu liquidación de sueldo y NekoAI registra el ingreso en tu cuenta.',
     bubbles: [
       'Pásame tu liquidación de sueldo y registro el líquido en tu cuenta.',
       'Dime "me llegó el sueldo, 1.200.000 en la cuenta corriente" y queda listo.',

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { AlertTriangle, LogOut, Plus } from 'lucide-react-native';
+import { AlertTriangle, Crown, Plus, UserRound } from 'lucide-react-native';
 import { request } from '../lib/apiClient';
 import { onAppEvents } from '../lib/events';
 import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
 import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
 import DashboardCharts from '../components/dashboard/charts/DashboardCharts';
 import { useAuth } from '../context/AuthContext';
+import { usePlan } from '../context/PlanContext';
+import NekoPageTip from '../components/neko/NekoPageTip';
 import AddIncomeModal from '../components/dashboard/AddIncomeModal';
 import DashboardHome from '../components/dashboard/DashboardHome';
 import { CallNekoCard } from '../components/neko/CallNeko';
@@ -26,6 +28,8 @@ const monthName = (month: number, year: number) => {
 
 export default function DashboardScreen() {
   const { logout } = useAuth();
+  const { plan } = usePlan();
+  const isFree = plan.id === 'free';
 
   const [userData, setUserData] = useState<User | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -150,16 +154,33 @@ export default function DashboardScreen() {
             }
           />
         </View>
-        <Pressable
-          onPress={handleLogout}
-          accessibilityLabel="Cerrar sesión"
-          hitSlop={8}
-          className="flex-row items-center gap-1.5 rounded-xl px-3 py-2 active:bg-red-50"
-        >
-          <LogOut size={16} color={colors.neutral500} />
-          <Text className="text-sm font-bold text-neutral-500">Salir</Text>
-        </Pressable>
+        {/* Plan (invita a mejorar si es Gratis) y Mi cuenta: planes, reportes, cerrar sesión */}
+        <View className="flex-row items-center gap-1.5">
+          <Pressable
+            onPress={() => router.push('/planes')}
+            accessibilityLabel={isFree ? 'Mejorar plan' : `Plan ${plan.name}`}
+            hitSlop={4}
+            className={`flex-row items-center gap-1.5 rounded-xl px-3 py-2 ${
+              isFree ? 'bg-yellow-100 active:bg-yellow-200' : 'bg-neutral-100 active:bg-neutral-200'
+            }`}
+          >
+            <Crown size={16} color={isFree ? colors.amber800 : colors.amber500} />
+            <Text className={`text-sm font-bold ${isFree ? 'text-yellow-800' : 'text-neutral-700'}`}>
+              {isFree ? 'Mejorar' : plan.name}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/cuenta')}
+            accessibilityLabel="Mi cuenta"
+            hitSlop={4}
+            className="rounded-xl p-2 active:bg-neutral-100"
+          >
+            <UserRound size={20} color={colors.neutral500} />
+          </Pressable>
+        </View>
       </View>
+
+      <NekoPageTip pathname="/dashboard" />
 
       {/* Anotar por voz es lo más rápido: la llamada va arriba, antes de los números */}
       <CallNekoCard />

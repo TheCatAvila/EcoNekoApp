@@ -1,6 +1,5 @@
 // src/services/voiceService.ts
-import { API_BASE_URL } from '../lib/apiClient';
-import { tokenStorage } from '../lib/storage';
+import { API_BASE_URL, getValidAccessToken } from '../lib/apiClient';
 import type { AiDraft } from './aiDraftsService';
 
 /*
@@ -17,7 +16,8 @@ export function getVoiceSocketUrl(): string {
 
 /** Abre el WebSocket con el token de la sesión. */
 export async function openVoiceSocket(): Promise<WebSocket> {
-  const token = await tokenStorage.get().catch(() => null);
+  // Renueva el JWT si está por vencer: el WebSocket no puede reintentar como las peticiones normales
+  const token = await getValidAccessToken();
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   // El tercer parámetro (headers) es propio de React Native

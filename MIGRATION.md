@@ -120,21 +120,57 @@ Solo JavaScript: **no hace falta un build nuevo de EAS**.
 Se quitó `components/cards/StatementModals.tsx`: los tipos de estados de cuenta viven en `statementsService`.
 La detección de suscripciones quedó en la fase 2b (pestaña Fijos de Egresos).
 
+## Fase 2d (2026-12-05): sesión larga, planes con Google Play, reportes y cuenta
+
+Agrega dos módulos nativos (`expo-iap` y `@react-native-google-signin/google-signin`, con sus plugins en `app.json`):
+**hay que hacer un build nuevo de EAS** (`npm install`, luego `npm run build:dev`) y la API con los cambios de
+`CAMBIOS_APP_MOVIL.md` (sesión larga y Google Play). Variable nueva en `.env`: `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
+
+| Pieza | Archivos |
+|---|---|
+| Sesión de 60 días (desde el último uso): token de renovación en SecureStore, renovación antes de que venza el JWT o al recibir 401, y la petición se repite sola; la llamada de voz también usa un token vigente | `src/lib/apiClient.ts` (`refreshSession`, `getValidAccessToken`, cabecera `X-EcoNeko-Client`), `lib/storage.ts`, `AuthContext`, `voiceService` |
+| Compras con Google Play Billing (todo lo de la librería está en un solo archivo) | `src/lib/playBilling.ts` |
+| Plan: comprar, cambiar de plan (reemplazo en Play), registrar compras pendientes al abrir la app, administrar en Play Store | `src/context/PlanContext.tsx`, `services/planService.ts` |
+| Pantalla de planes, tarjeta de plan y créditos de hoy en detalle | `screens/PlansScreen.tsx` (`/planes`), `components/plans/PlanCard`, `components/credits/CreditsDetailCard` |
+| Reportes por correo: lista, crear/editar, pausar, enviar ahora, últimos envíos | `screens/ReportsScreen.tsx` (`/reportes`), `components/reports/*` |
+| Mi cuenta: plan, reportes, documentos legales, cerrar sesión, eliminar cuenta | `screens/AccountScreen.tsx` (`/cuenta`) |
+| Aviso de re-aceptación de Términos | `components/legal/ConsentGate.tsx` (en `app/(app)/_layout.tsx`) |
+| Tip de NekoAI bajo el encabezado de cada pantalla (se cierra por pantalla) | `components/neko/NekoPageTip.tsx`, `nekoTips.ts` |
+| Ingreso y registro con Google (con los checks de consentimiento si la cuenta es nueva) | `lib/googleSignIn.ts`, `hooks/useGoogleAuth.ts`, `components/auth/GoogleSignInButton`, `components/legal/GoogleConsentModal` |
+| Primer ingreso → elegir plan (como la web) | `AuthContext.homeRoute`, `app/(auth)/_layout.tsx`, `RegisterScreen` |
+| Inicio: botón del plan ("Mejorar") y Mi cuenta en vez de "Salir" | `screens/DashboardScreen.tsx` |
+
+Planes, Reportes y Mi cuenta no están en la barra de pestañas (`href: null`); se llega desde Inicio y "Atrás"
+vuelve a la pantalla anterior (`backBehavior="history"`).
+
+### Reglas de pago en la app
+- Se compra **solo con Google Play**. La app nunca abre Mercado Pago ni enlaza a pagar en la web.
+- Un plan por usuario, administrado donde se compró: si el plan vigente es de Mercado Pago, la app no deja comprar
+  (explica que primero hay que cancelarlo en econeko.cl); si es de Google Play, "Cancelar" abre las suscripciones de Play Store.
+- Cambio de plan dentro de Google Play: reemplaza la suscripción (Play ajusta el cobro por el tiempo restante).
+- La prueba gratis (oferta `prueba-7-dias`) solo se ofrece si EcoNeko dice que aún puede tenerla (y Google revisa su propia regla).
+- Los precios que se muestran son los de Google Play (en la moneda del usuario); si no cargan, los del catálogo.
+
+### Para probar las compras
+1. Crear en la Play Console los productos de `CAMBIOS_APP_MOVIL.md` (ids exactos) y agregar tu cuenta en **Pruebas de licencias**.
+2. Subir el build a la pista de **prueba interna** e instalarlo desde Play (los productos solo existen para una app subida).
+3. En Expo Go o en un build sin el módulo, Planes muestra los precios del catálogo y avisa que la compra solo funciona en la app instalada desde Play.
+
+### Ingreso con Google
+En Google Cloud (mismo proyecto del client ID web) crear un client ID **Android** con el paquete
+`com.thecatavila.econeko` y el SHA-1 de la firma de EAS (`eas credentials`) y, cuando esté en Play, también el
+SHA-1 de "Firma de apps de Google Play". La app pide el ID token con el client ID **web**, que es el que ya
+valida la API: no hay cambios en la API para esto. Sin `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` el botón no aparece.
+
+### A revisar en el teléfono
+- No se pudo instalar ni compilar aquí: el chequeo de tipos usa declaraciones simplificadas de las librerías.
+  `playBilling.ts` está escrito para `expo-iap` 3.4 (claves `google`, `subscriptionOffers`, `offerTokenAndroid`)
+  y tolera los nombres antiguos; si `npm install` trae otra versión mayor, revisar ese archivo.
+- `lib/reportSchedule.ts`: `todayInChile` ya no depende del formato de "en-CA" (se arma con `formatToParts`).
+
 ## Pendiente
 
-**Fase 2d — Planes, reportes y ajustes**
-- Planes y pago **con Google Play Billing** (decidido el 2026-12-05): la política de pagos de Google Play
-  exige su sistema de cobro para suscripciones digitales compradas en la app; la web sigue con Mercado Pago.
-  La app ya no abre Mercado Pago (se quitó de `PlanContext`) ni debe enlazar a pagar en la web. Falta:
-  - Productos de suscripción en la Play Console (Plus y Premium, mensual/anual, prueba de 7 días)
-  - Módulo nativo de compras (ej. `react-native-iap` / `expo-iap`) → **build nuevo de EAS**
-  - API: verificar el purchase token con la Google Play Developer API, recibir las notificaciones de
-    Play (RTDN por Pub/Sub) y guardar en `UserPlan` el origen (`MercadoPago` | `GooglePlay`)
-  - Reglas: un solo plan por usuario sin importar dónde lo pagó; se administra donde se compró;
-    no se puede tener una suscripción activa en ambas plataformas a la vez
-  - Pantalla de planes (`PlansPage`, `PlanCard`) y tarjeta de créditos detallada
-- Reportes por correo: lista, formulario, historial de envíos, "enviar ahora" (revisar en Android que
-  `lib/reportSchedule.ts` formatee bien las fechas con `Intl` y zona horaria; si no, armarlas a mano)
-- Ajustes de cuenta, aviso de re-aceptación de Términos (`ConsentGate`), tips de NekoAI por pantalla
-- Ingreso con Google: requiere un módulo nativo (ej. `@react-native-google-signin/google-signin`),
-  los client ID de Android y **un build nuevo de EAS**
+- Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing, las páginas legales
+  (se abren en econeko.cl) y la vuelta de Mercado Pago (`/planes/retorno`), que en la app no existe.
+- Opcional en la web: mostrar en Planes que un plan pagado con Google Play se administra en la app
+  (hoy la API ya responde 409 con ese mensaje si se intenta cambiar o cancelar desde la web).

@@ -116,15 +116,26 @@ export const formatDateTimeChile = (iso: string) => {
   return dateTimeFormatter.format(new Date(value));
 };
 
-/** Hoy en Chile como 'YYYY-MM-DD'. */
+/**
+ * Hoy en Chile como 'YYYY-MM-DD'. En Android (Hermes) el formato de "en-CA" depende de la versión de ICU,
+ * así que se arma con las partes de la fecha en vez de confiar en el texto formateado.
+ */
 export const todayInChile = () => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: REPORT_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-  return parts; // en-CA ya formatea como YYYY-MM-DD
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: REPORT_TIME_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+    const iso = `${get('year')}-${get('month')}-${get('day')}`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  } catch {
+    // Sin soporte de zonas horarias: se usa la fecha del teléfono (casi siempre la misma en Chile)
+  }
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
 
 export const sectionCount = (sections: ReportSections) => Object.values(sections).filter(Boolean).length;

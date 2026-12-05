@@ -25,6 +25,8 @@
       "expo-secure-store",
       "expo-dev-client",
       "react-native-audio-api",
+      "expo-iap",
+      "@react-native-google-signin/google-signin",
       [
         "expo-quick-actions",
         {
