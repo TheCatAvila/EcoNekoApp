@@ -17,7 +17,7 @@ import {
   INCOME_TYPE,
 } from '../../services/incomesService';
 import { formatCLP } from '../../lib/currency';
-import { todayISO } from '../../lib/dates';
+import { parseLocalDate, todayISO } from '../../lib/dates';
 import { ModalSheet } from '../ui/ModalSheet';
 import {
   Checkbox,
@@ -322,7 +322,8 @@ export default function AddIncomeModal({
                         <Text className="text-sm font-bold text-neutral-900">{tx.description}</Text>
                         <Text className="text-xs text-neutral-500">
                           Cuenta: <Text className="font-medium">{tx.accountName}</Text> • Esperado:{' '}
-                          {new Date(tx.transactionDate).toLocaleDateString('es-CL', {
+                          {/* Solo la fecha calendario: con new Date(iso) un registro a medianoche UTC se veía un día antes */}
+                          {parseLocalDate(tx.transactionDate.slice(0, 10)).toLocaleDateString('es-CL', {
                             day: '2-digit',
                             month: 'short',
                           })}

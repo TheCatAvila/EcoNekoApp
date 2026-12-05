@@ -190,9 +190,14 @@ interface DateFieldProps {
   /** 'YYYY-MM-DD' */
   value: string;
   onChange: (iso: string) => void;
+  disabled?: boolean;
+  /** Fecha máxima permitida 'YYYY-MM-DD' (ej: hoy, para movimientos ya hechos). */
+  maxDate?: string;
+  /** Fecha mínima permitida 'YYYY-MM-DD'. */
+  minDate?: string;
 }
 
-export function DateField({ value, onChange }: DateFieldProps) {
+export function DateField({ value, onChange, disabled = false, maxDate, minDate }: DateFieldProps) {
   const [show, setShow] = useState(false);
   const date = value ? parseLocalDate(value) : new Date();
 
@@ -200,7 +205,8 @@ export function DateField({ value, onChange }: DateFieldProps) {
     <View>
       <Pressable
         onPress={() => setShow((s) => !s)}
-        className={`${inputClass} flex-row items-center justify-between`}
+        disabled={disabled}
+        className={`${inputClass} flex-row items-center justify-between ${disabled ? 'opacity-60' : ''}`}
       >
         <Text className={`text-sm ${value ? 'text-neutral-900' : 'text-neutral-400'}`}>
           {value
@@ -214,6 +220,8 @@ export function DateField({ value, onChange }: DateFieldProps) {
         <DateTimePicker
           value={date}
           mode="date"
+          maximumDate={maxDate ? parseLocalDate(maxDate) : undefined}
+          minimumDate={minDate ? parseLocalDate(minDate) : undefined}
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
           onChange={(event, selected) => {
             // En Android el picker se cierra solo; en iOS queda abierto hasta tocar el campo.

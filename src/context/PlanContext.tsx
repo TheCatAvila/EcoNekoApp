@@ -1,17 +1,17 @@
 // src/context/PlanContext.tsx
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { AppState, Linking } from 'react-native';
 import { useAuth } from './AuthContext';
-import { getPlan, type BillingCycle, type Plan, type PlanId } from '../config/plans';
+import { getPlan, type Plan } from '../config/plans';
 import { planOnboardingStorage } from '../lib/storage';
-import {
-  chooseFreePlan,
-  getMyPlan,
-  startCheckout,
-  syncMyPlan,
-  type UserPlan,
-} from '../services/planService';
+import { chooseFreePlan, getMyPlan, syncMyPlan, type UserPlan } from '../services/planService';
+
+/*
+ * Pagos en la app: por política de Google Play, las suscripciones que se compran dentro de la app
+ * deben ir por Google Play Billing (la web sigue con Mercado Pago). La compra con Play se agrega en
+ * la fase 2d (módulo nativo + build nuevo de EAS + verificación en la API). Mientras tanto la app
+ * NO abre Mercado Pago ni enlaza a pagar en la web: solo muestra el plan, que puede venir de la web.
+ */
 
 interface PlanContextType {
   userPlan: UserPlan | null;
@@ -21,9 +21,7 @@ interface PlanContextType {
   refresh: () => Promise<void>;
   /** Elige Gratis; si tenía un plan pagado, lo cancela (sigue hasta el fin del periodo pagado). */
   selectFree: () => Promise<void>;
-  /** Crea la suscripción y abre Mercado Pago en el navegador. Si falla, lanza el error. */
-  purchase: (planId: Exclude<PlanId, 'free'>, cycle: BillingCycle) => Promise<void>;
-  /** Pregunta a Mercado Pago por el pago recién hecho y devuelve el plan actualizado. */
+  /** Vuelve a consultar el estado del plan en la API y devuelve el plan actualizado. */
   sync: () => Promise<UserPlan | null>;
 }
 
@@ -33,8 +31,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [userPlan, setUserPlan] = useState<UserPlan | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  /** Se abrió Mercado Pago: al volver a la app se pregunta por el pago (en la web lo hacía /planes/retorno). */
-  const awaitingCheckoutRef = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!user) {
@@ -63,28 +59,10 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     return updated;
   }, [user]);
 
-  // Vuelta desde Mercado Pago: se sincroniza el plan apenas la app vuelve a primer plano
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state: string) => {
-      if (state !== 'active' || !awaitingCheckoutRef.current) return;
-      awaitingCheckoutRef.current = false;
-      sync().catch(() => refresh());
-    });
-    return () => sub.remove();
-  }, [sync, refresh]);
-
   const selectFree = async () => {
     if (!user) return;
     setUserPlan(await chooseFreePlan());
     await planOnboardingStorage.clear().catch(() => undefined);
-  };
-
-  const purchase: PlanContextType['purchase'] = async (planId, cycle) => {
-    if (!user) return;
-    const { redirectUrl } = await startCheckout(planId, cycle);
-    await planOnboardingStorage.clear().catch(() => undefined);
-    awaitingCheckoutRef.current = true;
-    await Linking.openURL(redirectUrl);
   };
 
   return (
@@ -95,7 +73,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         isLoading,
         refresh,
         selectFree,
-        purchase,
         sync,
       }}
     >

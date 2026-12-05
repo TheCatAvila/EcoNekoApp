@@ -8,6 +8,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-11-12 | `a5c19f4` (Update: chatbot) | Migración inicial: auth, dashboard, egresos, tarjetas y chat NekoAI |
 | 2026-11-12 | `a5c19f4` + cambios "Navbar común, dashboard rediseñado, tarjetas agrupadas por tipo y sección de Ingresos" (aún sin commit en el repo web al momento de migrar) | Pestaña Ingresos, dashboard con métricas arriba y franja de liquidez compacta, tarjetas agrupadas por tipo de cuenta, encabezados de página con sus propias acciones |
 | 2026-11-29 | EcoNekoWeb con NekoAI por voz (etapa 6) | **Fase 1:** llamada de voz con NekoAI (Gemini Live vía la API), widget de Android, atajo del ícono, botón flotante de llamada y tarjeta en el inicio, bandeja de borradores básica (confirmar / descartar) |
+| 2026-12-05 | `b07bb2b` — MVP | **Fase 2b:** Egresos rediseñados (por categoría, movimientos por día, cuotas y suscripciones, editar/eliminar movimientos, detectar suscripciones), Ingresos al día (cambios de monto programados, editar ingresos), Inicio con gráficos |
 | 2026-12-04 | `b07bb2b` (Update: cuadrador y suscripciones) — MVP | **Fase 2a:** capa compartida al día (servicios, tipos, lib, hooks), NekoAI con conversaciones del servidor e historial, documentos adjuntos, borradores con todos sus editores y "Confirmar todo", bandeja con documentos que esperan respuesta, créditos de NekoAI (barra y límites en la llamada), consentimiento en el registro |
 
 ## Equivalencias principales
@@ -86,13 +87,24 @@ Solo cambia JavaScript: **no hace falta un build nuevo de EAS**, basta `npx expo
 | Consentimiento en el registro (los documentos legales se abren en econeko.cl) | `src/components/legal/ConsentCheckboxes.tsx`, `RegisterScreen.tsx` |
 | Llamada: aviso de créditos, borradores editables al cortar, la conversación aparece en el historial | `useVoiceCall.ts`, `VoiceCallScreen.tsx` |
 
-## Pendiente
+## Fase 2b (2026-12-05): Egresos, Ingresos e Inicio
 
-**Fase 2b — Egresos, Ingresos e Inicio**
-- Egresos rediseñados: selector de mes, movimientos por día y por categoría, vista de egresos fijos,
-  editar/eliminar movimientos (`TransactionEditModal`, `transactionsService` ya está portado)
-- Ingresos: ingresos por recibir, ingresos fijos con cambios de monto, ingresos con IA
-- Inicio: gráficos (flujo mensual, gasto por categoría y por día de la semana) con react-native-svg
+Solo JavaScript (react-native-svg ya venía con la app): **no hace falta un build nuevo de EAS**.
+
+| Pieza | Archivos |
+|---|---|
+| Egresos: pestañas Categorías / Movimientos / Fijos (`/egresos?vista=fijos`), selector de mes, resumen del mes | `src/screens/ExpensesScreen.tsx`, `components/expenses/MonthSelector`, `MonthSummaryCards` |
+| Gastos del mes por categoría (barra + leyenda que filtra) o por día; filtros y búsqueda | `AllExpensesView`, `CategoryBreakdown`, `CategoryGroupCard`, `TransactionsByDay`, `TransactionRow`, `filterControls` |
+| Cuotas y suscripciones con búsqueda/orden y "Detectar suscripciones" | `FixedExpensesView`, `ExpenseFilters`, `components/subscriptions/DetectSubscriptionsModal` |
+| Nuevo gasto puntual (además de cuotas y suscripción), sugerencia de categoría por ML | `AddExpenseModal` |
+| Editar o eliminar un movimiento tocándolo (egresos e ingresos) | `components/transactions/TransactionEditModal`, `TransactionActions` |
+| Ingresos: frecuencia del ingreso fijo, cambios de monto programados, subir liquidación a NekoAI | `src/screens/IncomesScreen.tsx` |
+| Inicio: gráficos de ingresos vs egresos, días en que más gastas y gasto por categoría (tocar una barra muestra el detalle) | `components/dashboard/charts/*` |
+| Las pantallas se actualizan solas al confirmar borradores o editar movimientos | `DRAFTS_CHANGED_EVENT` / `TRANSACTIONS_CHANGED_EVENT` |
+
+`CategoryStyle` (lib/expenseCategories) tiene un campo extra `iconColor`: en RN el color del ícono va como prop.
+
+## Pendiente
 
 **Fase 2c — Cuentas y Cheques**
 - Historial de estados de cuenta, editor y eliminar (`statementsService` de la app sigue en la versión
@@ -101,8 +113,16 @@ Solo cambia JavaScript: **no hace falta un build nuevo de EAS**, basta `npx expo
 - Cheques: fecha de cobro/depósito y cambios de estado
 
 **Fase 2d — Planes, reportes y ajustes**
-- Planes y pago: `PlansPage`, `PlanCard`, `CheckoutModal` (`PlanContext.purchase` ya abre Mercado Pago
-  en el navegador y sincroniza al volver a la app), tarjeta de créditos detallada
+- Planes y pago **con Google Play Billing** (decidido el 2026-12-05): la política de pagos de Google Play
+  exige su sistema de cobro para suscripciones digitales compradas en la app; la web sigue con Mercado Pago.
+  La app ya no abre Mercado Pago (se quitó de `PlanContext`) ni debe enlazar a pagar en la web. Falta:
+  - Productos de suscripción en la Play Console (Plus y Premium, mensual/anual, prueba de 7 días)
+  - Módulo nativo de compras (ej. `react-native-iap` / `expo-iap`) → **build nuevo de EAS**
+  - API: verificar el purchase token con la Google Play Developer API, recibir las notificaciones de
+    Play (RTDN por Pub/Sub) y guardar en `UserPlan` el origen (`MercadoPago` | `GooglePlay`)
+  - Reglas: un solo plan por usuario sin importar dónde lo pagó; se administra donde se compró;
+    no se puede tener una suscripción activa en ambas plataformas a la vez
+  - Pantalla de planes (`PlansPage`, `PlanCard`) y tarjeta de créditos detallada
 - Reportes por correo: lista, formulario, historial de envíos, "enviar ahora" (revisar en Android que
   `lib/reportSchedule.ts` formatee bien las fechas con `Intl` y zona horaria; si no, armarlas a mano)
 - Ajustes de cuenta, aviso de re-aceptación de Términos (`ConsentGate`), tips de NekoAI por pantalla

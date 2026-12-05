@@ -24,38 +24,40 @@ export interface CategoryStyle {
   Icon: LucideIcon;
   /** Clases del chip del icono (fondo + color). */
   chip: string;
+  /** Color del ícono (en RN el color va como prop, no como clase). */
+  iconColor: string;
   /** Color sólido para barras y leyenda. */
   color: string;
 }
 
 /** Claves = `Icon` que guarda el backend en TransactionCategory (seed de categorías globales). */
 const STYLE_BY_ICON: Record<string, CategoryStyle> = {
-  'shopping-cart': { Icon: ShoppingCart, chip: 'bg-green-100 text-green-700', color: '#16a34a' },
-  utensils: { Icon: Utensils, chip: 'bg-orange-100 text-orange-600', color: '#f97316' },
-  car: { Icon: Car, chip: 'bg-sky-100 text-sky-600', color: '#0ea5e9' },
-  home: { Icon: House, chip: 'bg-amber-100 text-amber-700', color: '#f59e0b' },
-  'heart-pulse': { Icon: HeartPulse, chip: 'bg-rose-100 text-rose-600', color: '#f43f5e' },
-  'gamepad-2': { Icon: Gamepad2, chip: 'bg-violet-100 text-violet-600', color: '#8b5cf6' },
-  tv: { Icon: Tv, chip: 'bg-fuchsia-100 text-fuchsia-600', color: '#d946ef' },
-  'shopping-bag': { Icon: ShoppingBag, chip: 'bg-indigo-100 text-indigo-600', color: '#6366f1' },
-  cat: { Icon: Cat, chip: 'bg-yellow-100 text-yellow-700', color: '#eab308' },
-  'graduation-cap': { Icon: GraduationCap, chip: 'bg-teal-100 text-teal-600', color: '#14b8a6' },
-  'more-horizontal': { Icon: Ellipsis, chip: 'bg-neutral-100 text-neutral-500', color: '#a3a3a3' },
+  'shopping-cart': { Icon: ShoppingCart, chip: 'bg-green-100 text-green-700', iconColor: '#15803d', color: '#16a34a' },
+  utensils: { Icon: Utensils, chip: 'bg-orange-100 text-orange-600', iconColor: '#ea580c', color: '#f97316' },
+  car: { Icon: Car, chip: 'bg-sky-100 text-sky-600', iconColor: '#0284c7', color: '#0ea5e9' },
+  home: { Icon: House, chip: 'bg-amber-100 text-amber-700', iconColor: '#b45309', color: '#f59e0b' },
+  'heart-pulse': { Icon: HeartPulse, chip: 'bg-rose-100 text-rose-600', iconColor: '#e11d48', color: '#f43f5e' },
+  'gamepad-2': { Icon: Gamepad2, chip: 'bg-violet-100 text-violet-600', iconColor: '#7c3aed', color: '#8b5cf6' },
+  tv: { Icon: Tv, chip: 'bg-fuchsia-100 text-fuchsia-600', iconColor: '#c026d3', color: '#d946ef' },
+  'shopping-bag': { Icon: ShoppingBag, chip: 'bg-indigo-100 text-indigo-600', iconColor: '#4f46e5', color: '#6366f1' },
+  cat: { Icon: Cat, chip: 'bg-yellow-100 text-yellow-700', iconColor: '#a16207', color: '#eab308' },
+  'graduation-cap': { Icon: GraduationCap, chip: 'bg-teal-100 text-teal-600', iconColor: '#0d9488', color: '#14b8a6' },
+  'more-horizontal': { Icon: Ellipsis, chip: 'bg-neutral-100 text-neutral-500', iconColor: '#737373', color: '#a3a3a3' },
 };
 
 /** Categorías personalizadas (icono "tag"): color estable según su nombre. */
 const CUSTOM_STYLES: CategoryStyle[] = [
-  { Icon: Tag, chip: 'bg-cyan-100 text-cyan-700', color: '#06b6d4' },
-  { Icon: Tag, chip: 'bg-lime-100 text-lime-700', color: '#84cc16' },
-  { Icon: Tag, chip: 'bg-emerald-100 text-emerald-700', color: '#10b981' },
-  { Icon: Tag, chip: 'bg-blue-100 text-blue-600', color: '#3b82f6' },
-  { Icon: Tag, chip: 'bg-purple-100 text-purple-600', color: '#a855f7' },
-  { Icon: Tag, chip: 'bg-red-100 text-red-600', color: '#ef4444' },
+  { Icon: Tag, chip: 'bg-cyan-100 text-cyan-700', iconColor: '#0e7490', color: '#06b6d4' },
+  { Icon: Tag, chip: 'bg-lime-100 text-lime-700', iconColor: '#4d7c0f', color: '#84cc16' },
+  { Icon: Tag, chip: 'bg-emerald-100 text-emerald-700', iconColor: '#047857', color: '#10b981' },
+  { Icon: Tag, chip: 'bg-blue-100 text-blue-600', iconColor: '#2563eb', color: '#3b82f6' },
+  { Icon: Tag, chip: 'bg-purple-100 text-purple-600', iconColor: '#9333ea', color: '#a855f7' },
+  { Icon: Tag, chip: 'bg-red-100 text-red-600', iconColor: '#dc2626', color: '#ef4444' },
 ];
 
 const UNCATEGORIZED_STYLE: CategoryStyle = {
   Icon: CircleHelp,
-  chip: 'bg-neutral-100 text-neutral-400',
+  chip: 'bg-neutral-100 text-neutral-400', iconColor: '#a3a3a3',
   color: '#d4d4d4',
 };
 

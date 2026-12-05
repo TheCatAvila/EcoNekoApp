@@ -7,9 +7,11 @@ import { getInstallmentInfo } from '../../lib/expenseCalculations';
 import { Gradient } from '../ui/Gradient';
 import { colors } from '../ui/theme';
 
-const chargeBadge = (days: number) => {
+const chargeBadge = (days: number, isInstallment: boolean) => {
+  // La cuota del mes ya se cargó a la tarjeta al llegar su fecha: no está atrasada, va en el pago del mes
+  if (days < 0 && isInstallment) return { text: 'Facturada', box: 'bg-neutral-100', label: 'text-neutral-600' };
   if (days < 0) return { text: 'Atrasado', box: 'bg-red-100', label: 'text-red-600' };
-  if (days === 0) return { text: 'Se cobra hoy', box: 'bg-red-100', label: 'text-red-600' };
+  if (days === 0) return { text: 'Hoy', box: 'bg-red-100', label: 'text-red-600' };
   if (days === 1) return { text: 'Mañana', box: 'bg-red-100', label: 'text-red-600' };
   if (days <= 7) return { text: `En ${days} días`, box: 'bg-yellow-100', label: 'text-yellow-700' };
   return null;
@@ -24,7 +26,7 @@ interface Props {
 export default function ExpenseItem({ expense, isDeleting, onDelete }: Props) {
   const isInstallment = expense.type === 'installment';
   const { total, paid, remaining, progress, isLast } = getInstallmentInfo(expense);
-  const badge = chargeBadge(daysUntil(expense.nextChargeDate));
+  const badge = chargeBadge(daysUntil(expense.nextChargeDate), isInstallment);
   const isLastInstallment = isInstallment && isLast;
 
   return (

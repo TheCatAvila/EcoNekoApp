@@ -244,6 +244,13 @@ export default function DashboardHome({ data }: DashboardHomeProps) {
 
         <View className="gap-2 border-t border-neutral-100 pt-4">
           <Row label="Capacidad de pago estimada" value={formatCLP(s.estimatedPaymentCapacity)} />
+          {(s.cardPrepaymentsMade ?? 0) > 0 && (
+            <Row
+              label="Incluye abonos a tus tarjetas este mes"
+              value={`− ${formatCLP(s.cardPrepaymentsMade)}`}
+              valueClass="text-neutral-500"
+            />
+          )}
           <Row label="Facturación del ciclo abierto" value={formatCLP(s.openStatementsTotalBilled)} />
           {isPeriodActive && (
             <Row label="Gasto diario con crédito" value={formatCLP(s.dailyHealthyCreditSpend)} />

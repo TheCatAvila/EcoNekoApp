@@ -70,6 +70,8 @@ export interface SafeToSpend {
   unpaidBilledStatements: number;
   healthyCreditMargin: number;
   estimatedPaymentCapacity: number;
+  /** Abonos al cupo del ciclo en curso hechos este mes (ya descontados de la capacidad de pago). */
+  cardPrepaymentsMade?: number;
   openStatementsTotalBilled: number;
   remainingDaysInMonth: number;
   dailySafeLiquidSpend: number;

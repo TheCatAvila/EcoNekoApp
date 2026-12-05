@@ -3,6 +3,10 @@ import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { AlertTriangle, LogOut, Plus } from 'lucide-react-native';
 import { request } from '../lib/apiClient';
+import { onAppEvents } from '../lib/events';
+import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
+import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
+import DashboardCharts from '../components/dashboard/charts/DashboardCharts';
 import { useAuth } from '../context/AuthContext';
 import AddIncomeModal from '../components/dashboard/AddIncomeModal';
 import DashboardHome from '../components/dashboard/DashboardHome';
@@ -30,6 +34,7 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isAddIncomeModalOpen, setIsAddIncomeModalOpen] = useState(false);
+  const [chartsKey, setChartsKey] = useState(0);
 
   const fetchDashboardData = useCallback(async () => {
     try {
@@ -58,6 +63,16 @@ export default function DashboardScreen() {
   useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
+
+  // Al confirmar un borrador de NekoAI (o editar un movimiento) las cifras cambian: se recargan
+  useEffect(
+    () =>
+      onAppEvents([DRAFTS_CHANGED_EVENT, TRANSACTIONS_CHANGED_EVENT], () => {
+        fetchDashboardData();
+        setChartsKey((k) => k + 1);
+      }),
+    [fetchDashboardData],
+  );
 
   const handleLogout = async () => {
     await logout();
@@ -105,6 +120,7 @@ export default function DashboardScreen() {
       onRefresh={() => {
         setRefreshing(true);
         fetchDashboardData();
+        setChartsKey((k) => k + 1);
       }}
     >
       <AddIncomeModal
@@ -114,6 +130,7 @@ export default function DashboardScreen() {
         onSaved={() => {
           setIsAddIncomeModalOpen(false);
           fetchDashboardData();
+          setChartsKey((k) => k + 1);
         }}
       />
 
@@ -148,6 +165,8 @@ export default function DashboardScreen() {
       <CallNekoCard />
 
       {summary && <DashboardHome data={summary} />}
+
+      <DashboardCharts refreshKey={chartsKey} />
     </Screen>
   );
 }
