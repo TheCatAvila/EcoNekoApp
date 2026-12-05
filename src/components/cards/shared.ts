@@ -5,42 +5,7 @@ export interface Bank {
   name: string;
 }
 
-export interface DraftTransaction {
-  date: string;
-  description: string;
-  amount: number;
-  categoryId?: number | null;
-  categoryName?: string | null;
-  installmentCurrent?: number | null;
-  installmentTotal?: number | null;
-}
-
-export interface StatementDraft {
-  accountId: number;
-  cardId?: number | null;
-  detectedMonth: number;
-  detectedYear: number;
-  emissionDate: string;
-  dueDate: string;
-  officialTotalBilled: number;
-  transactionsSum: number;
-  discrepancyAmount: number;
-  requiresManualReview: boolean;
-  message: string;
-  transactions: DraftTransaction[];
-}
-
-export interface StatementDto {
-  id: number;
-  accountId: number;
-  cardId?: number | null;
-  detectedMonth: number;
-  detectedYear: number;
-  totalBilled: number;
-  transactionCount: number;
-  requiresManualReview: boolean;
-  message: string;
-}
+// Los tipos de estados de cuenta viven en services/statementsService.ts
 
 export const ACCOUNT_TYPE = {
   Checking: 1,

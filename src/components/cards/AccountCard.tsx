@@ -1,18 +1,21 @@
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { CreditCard, Landmark, Pencil, Plus, UploadCloud, Wallet } from 'lucide-react-native';
+import { Pressable, Text, View } from 'react-native';
+import { CreditCard, Landmark, Pencil, Plus, Scale, Trash2, UploadCloud, Wallet } from 'lucide-react-native';
 import { formatCLP } from '../../lib/currency';
-import type { Account } from '../../types/finance';
+import type { Account, CardItem } from '../../types/finance';
 import { colors } from '../ui/theme';
 import { ACCOUNT_TYPE_LABELS, canHaveCards } from './shared';
 
 interface Props {
   account: Account;
-  isUploading: boolean;
-  uploadDisabled: boolean;
   onEdit: () => void;
   onAddCard: () => void;
   onPay: () => void;
-  onUploadStatement: () => void;
+  /** Abre los estados de cuenta (subir uno nuevo, historial, editar, eliminar). */
+  onStatements: () => void;
+  /** Cuadrar la cuenta con NekoAI. */
+  onReconcile: () => void;
+  onDelete: () => void;
+  onDeleteCard: (card: CardItem) => void;
 }
 
 function Row({
@@ -36,12 +39,13 @@ function Row({
 
 export default function AccountCard({
   account,
-  isUploading,
-  uploadDisabled,
   onEdit,
   onAddCard,
   onPay,
-  onUploadStatement,
+  onStatements,
+  onReconcile,
+  onDelete,
+  onDeleteCard,
 }: Props) {
   const isCredit = account.isCreditAccount;
   const allowsCards = canHaveCards(account);
@@ -54,9 +58,12 @@ export default function AccountCard({
     >
       <View className="mb-6 flex-row items-start justify-between gap-3">
         <View className="flex-1">
-          <Text className={`text-lg font-bold ${isCredit ? 'text-white' : 'text-neutral-800'}`}>
-            {account.name}
-          </Text>
+          <View className="flex-row items-center gap-2">
+            {isCredit ? <CreditCard size={18} color={colors.yellow400} /> : <Landmark size={18} color={colors.green600} />}
+            <Text className={`flex-1 text-lg font-bold ${isCredit ? 'text-white' : 'text-neutral-800'}`}>
+              {account.name}
+            </Text>
+          </View>
           {!!account.bankName && (
             <Text className={`mt-0.5 text-xs ${isCredit ? 'text-neutral-400' : 'text-neutral-500'}`}>
               {account.bankName}
@@ -79,6 +86,15 @@ export default function AccountCard({
 
         <View className="flex-row items-center gap-1.5">
           <Pressable
+            onPress={onReconcile}
+            accessibilityLabel={`Cuadrar ${account.name} con NekoAI`}
+            className={`h-10 w-10 items-center justify-center rounded-xl ${
+              isCredit ? 'bg-neutral-800 active:bg-neutral-700' : 'bg-neutral-100 active:bg-indigo-50'
+            }`}
+          >
+            <Scale size={16} color={isCredit ? colors.neutral400 : colors.neutral500} />
+          </Pressable>
+          <Pressable
             onPress={onEdit}
             accessibilityLabel={isCredit ? 'Editar cupo y datos' : 'Editar cuenta'}
             className={`h-10 w-10 items-center justify-center rounded-xl ${
@@ -87,17 +103,15 @@ export default function AccountCard({
           >
             <Pencil size={16} color={isCredit ? colors.neutral400 : colors.neutral500} />
           </Pressable>
-          <View
+          <Pressable
+            onPress={onDelete}
+            accessibilityLabel={`Eliminar la cuenta ${account.name}`}
             className={`h-10 w-10 items-center justify-center rounded-xl ${
-              isCredit ? 'bg-neutral-800' : 'bg-neutral-100'
+              isCredit ? 'bg-neutral-800 active:bg-neutral-700' : 'bg-neutral-100 active:bg-red-50'
             }`}
           >
-            {isCredit ? (
-              <CreditCard size={20} color={colors.yellow400} />
-            ) : (
-              <Landmark size={20} color={colors.green600} />
-            )}
-          </View>
+            <Trash2 size={16} color={isCredit ? colors.neutral400 : colors.neutral500} />
+          </Pressable>
         </View>
       </View>
 
@@ -139,6 +153,14 @@ export default function AccountCard({
                 {card.brandName !== 'Unknown' ? `${card.brandName} ` : ''}
                 {card.lastFourDigits ? `•••• ${card.lastFourDigits}` : ''}
               </Text>
+              <Pressable
+                onPress={() => onDeleteCard(card)}
+                accessibilityLabel={`Eliminar la tarjeta ${card.name}`}
+                hitSlop={8}
+                className={`ml-2 rounded-lg p-1 ${isCredit ? 'active:bg-neutral-700' : 'active:bg-red-50'}`}
+              >
+                <Trash2 size={14} color={isCredit ? colors.neutral500 : colors.neutral400} />
+              </Pressable>
             </View>
           ))}
 
@@ -161,33 +183,18 @@ export default function AccountCard({
         <View className="mt-4 gap-2 border-t border-neutral-800 pt-4">
           <Pressable
             onPress={onPay}
-            disabled={uploadDisabled}
-            className={`w-full flex-row items-center justify-center gap-2 rounded-xl border border-neutral-700 px-4 py-2.5 active:bg-neutral-800 ${
-              uploadDisabled ? 'opacity-50' : ''
-            }`}
+            className="w-full flex-row items-center justify-center gap-2 rounded-xl border border-neutral-700 px-4 py-2.5 active:bg-neutral-800"
           >
             <Wallet size={16} color={colors.green400} />
             <Text className="text-sm font-bold text-green-400">Pagar tarjeta</Text>
           </Pressable>
 
           <Pressable
-            onPress={onUploadStatement}
-            disabled={uploadDisabled}
-            className={`w-full flex-row items-center justify-center gap-2 rounded-xl bg-neutral-800 px-4 py-2.5 active:bg-neutral-700 ${
-              uploadDisabled && !isUploading ? 'opacity-50' : ''
-            }`}
+            onPress={onStatements}
+            className="w-full flex-row items-center justify-center gap-2 rounded-xl bg-neutral-800 px-4 py-2.5 active:bg-neutral-700"
           >
-            {isUploading ? (
-              <>
-                <ActivityIndicator size="small" color={colors.neutral400} />
-                <Text className="text-sm font-bold text-neutral-400">Analizando...</Text>
-              </>
-            ) : (
-              <>
-                <UploadCloud size={16} color={colors.neutral300} />
-                <Text className="text-sm font-bold text-white">Subir Estado de Cuenta</Text>
-              </>
-            )}
+            <UploadCloud size={16} color={colors.neutral300} />
+            <Text className="text-sm font-bold text-white">Estados de cuenta</Text>
           </Pressable>
         </View>
       )}

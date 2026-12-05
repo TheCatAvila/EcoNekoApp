@@ -3,6 +3,7 @@ import { Alert, Text, View } from 'react-native';
 import { AlertTriangle, Wallet } from 'lucide-react-native';
 import { request } from '../../lib/apiClient';
 import { formatCLP } from '../../lib/currency';
+import { todayISO } from '../../lib/dates';
 import type { Account } from '../../types/finance';
 import { ModalSheet } from '../ui/ModalSheet';
 import { DarkButton } from '../ui/buttons';
@@ -47,7 +48,10 @@ export default function PayCardModal({ account, liquidAccounts, onClose, onSaved
           destinationAccountId: account.id,
           amount: Number(amount),
           description: 'Pago de tarjeta de crédito',
-          transactionDate: new Date().toISOString(),
+          // Fecha local a mediodía (mismo criterio que gastos e ingresos). Con toISOString(),
+          // un pago hecho después de las 21:00 quedaba registrado al día (o mes) siguiente.
+          // El backend abona el pago a los estados de cuenta pendientes, del más antiguo al más nuevo.
+          transactionDate: `${todayISO()}T12:00:00`,
         },
       });
       onSaved();
@@ -115,6 +119,9 @@ export default function PayCardModal({ account, liquidAccounts, onClose, onSaved
               <View>
                 <Label>Monto a pagar</Label>
                 <NumberInput placeholder="Ej: 150000" value={amount} onChangeText={setAmount} />
+                <Text className="mt-1.5 text-xs text-neutral-400">
+                  Se abona primero a lo facturado más antiguo. Si pagas más, el resto baja tu cupo utilizado.
+                </Text>
               </View>
 
               <DarkButton onPress={handlePayCard} loading={isSubmitting}>

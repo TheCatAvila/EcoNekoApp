@@ -10,15 +10,22 @@ import {
   FileText,
   Plus,
   Trash2,
+  Undo2,
 } from 'lucide-react-native';
 import { getErrorMessage, request } from '../lib/apiClient';
 import { formatCLP } from '../lib/currency';
 import { daysUntil, formatShortDate, todayISO } from '../lib/dates';
 import type { Account } from '../types/finance';
+import { onAppEvents } from '../lib/events';
 import AddChequeModal from '../components/cheques/AddChequeModal';
+import ChequeDateModal from '../components/cheques/ChequeDateModal';
+import NekoUploadHint from '../components/neko/NekoUploadHint';
+import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
 import {
+  changeChequeDate,
   deleteCheque,
   getCheques,
+  revertCheque,
   updateChequeStatus,
   type Cheque,
   type ChequeDirection,
@@ -110,6 +117,9 @@ export default function ChequesScreen() {
     fetchData();
   }, [fetchData]);
 
+  // Cheques confirmados desde NekoAI aparecen sin recargar
+  useEffect(() => onAppEvents([DRAFTS_CHANGED_EVENT], () => fetchData()), [fetchData]);
+
   const pendingIssued = cheques.filter((c) => c.directionName === 'Issued' && c.statusName === 'Pending');
   const pendingReceived = cheques.filter((c) => c.directionName === 'Received' && c.statusName === 'Pending');
   const nextDue = [...pendingIssued, ...pendingReceived].sort((a, b) =>
@@ -131,21 +141,50 @@ export default function ChequesScreen() {
 
   const isIssued = direction === 'Issued';
 
-  const changeStatus = async (cheque: Cheque, status: ChequeStatus, title: string, question: string) => {
-    const ok = await confirm(title, question, {
-      confirmText: 'Confirmar',
-      destructive: status !== 'Cashed',
+  // Etapa 6b: al cobrar/anular se elige la fecha real (antes siempre era hoy) y se puede corregir después
+  const [dateAction, setDateAction] = useState<
+    | { kind: 'status'; cheque: Cheque; status: ChequeStatus; title: string; description: string; submitLabel: string }
+    | { kind: 'date'; cheque: Cheque }
+    | null
+  >(null);
+
+  const changeStatus = (cheque: Cheque, status: ChequeStatus, title: string, description: string, submitLabel: string) =>
+    setDateAction({ kind: 'status', cheque, status, title, description, submitLabel });
+
+  const submitDateAction = async (date: string) => {
+    if (!dateAction) return;
+    if (dateAction.kind === 'status') await updateChequeStatus(dateAction.cheque.id, dateAction.status, `${date}T12:00:00`);
+    else await changeChequeDate(dateAction.cheque.id, `${date}T12:00:00`);
+    setDateAction(null);
+    await fetchData();
+  };
+
+  const handleRevert = async (cheque: Cheque) => {
+    const moved = cheque.statusName === 'Cashed';
+    const issued = cheque.directionName === 'Issued';
+    const what = moved ? (issued ? 'el cobro' : 'el depósito') : 'el cambio de estado';
+    const warning = moved
+      ? ` Se ${issued ? 'devolverán' : 'quitarán'} ${formatCLP(cheque.amount)} ${issued ? 'a' : 'de'} ${cheque.accountName ?? 'la cuenta'} y se eliminará su movimiento.`
+      : '';
+    const ok = await confirm('Deshacer', `¿Deshacer ${what} del cheque N° ${cheque.number}? Volverá a quedar pendiente.${warning}`, {
+      confirmText: 'Deshacer',
     });
     if (!ok) return;
     setBusyId(cheque.id);
     try {
-      await updateChequeStatus(cheque.id, status, `${todayISO()}T12:00:00`);
+      await revertCheque(cheque.id);
       await fetchData();
     } catch (err) {
-      Alert.alert('Error', getErrorMessage(err, 'No se pudo actualizar el cheque.'));
+      Alert.alert('Error', getErrorMessage(err, 'No se pudo deshacer.'));
     } finally {
       setBusyId(null);
     }
+  };
+
+  /** Fecha sugerida al cobrar: la del cheque si ya pasó; si no, hoy. */
+  const suggestedDate = (cheque: Cheque) => {
+    const cash = cheque.cashDate.slice(0, 10);
+    return cash <= todayISO() ? cash : todayISO();
   };
 
   const handleDelete = async (cheque: Cheque) => {
@@ -307,11 +346,17 @@ export default function ChequesScreen() {
               : 'Registra los cheques que te entregan para recordar cuándo depositarlos.'}
           </Text>
           {view === 'pending' && (
-            <ActionButton
-              onPress={() => setIsModalOpen(true)}
-              icon={<Plus size={16} color={colors.white} />}
-              label="Registrar cheque"
-            />
+            <View className="items-center gap-2">
+              <ActionButton
+                onPress={() => setIsModalOpen(true)}
+                icon={<Plus size={16} color={colors.white} />}
+                label="Registrar cheque"
+              />
+              <NekoUploadHint
+                label="Subir foto o listado de cheques"
+                hint="NekoAI registra todos los cheques del documento de una vez."
+              />
+            </View>
           )}
         </View>
       ) : (
@@ -385,10 +430,11 @@ export default function ChequesScreen() {
                           changeStatus(
                             cheque,
                             'Cashed',
-                            isIssued ? 'Cheque cobrado' : 'Cheque depositado',
+                            isIssued ? '¿Cuándo se cobró?' : '¿Cuándo lo depositaste?',
                             isIssued
-                              ? `¿Marcar el cheque N° ${cheque.number} como cobrado? Se descontará ${formatCLP(cheque.amount)} de ${cheque.accountName ?? 'la cuenta'}.`
-                              : `¿Marcar el cheque N° ${cheque.number} como depositado? Se sumará ${formatCLP(cheque.amount)} a ${cheque.accountName ?? 'la cuenta'}.`,
+                              ? `Se descontará ${formatCLP(cheque.amount)} de ${cheque.accountName ?? 'la cuenta'} con esta fecha.`
+                              : `Se sumará ${formatCLP(cheque.amount)} a ${cheque.accountName ?? 'la cuenta'} con esta fecha.`,
+                            isIssued ? 'Marcar como cobrado' : 'Marcar como depositado',
                           )
                         }
                         className={`flex-row items-center gap-1.5 rounded-xl px-3 py-2 ${
@@ -408,10 +454,11 @@ export default function ChequesScreen() {
                           changeStatus(
                             cheque,
                             isIssued ? 'Cancelled' : 'Bounced',
-                            isIssued ? 'Anular cheque' : 'Cheque protestado',
+                            isIssued ? '¿Cuándo se anuló?' : '¿Cuándo lo protestaron?',
                             isIssued
-                              ? `¿Anular el cheque N° ${cheque.number}? Ya no se descontará de tu liquidez.`
-                              : `¿Marcar el cheque N° ${cheque.number} como protestado (sin fondos)?`,
+                              ? 'Ya no se descontará de tu liquidez. No mueve el saldo.'
+                              : 'Queda como protestado (sin fondos). No mueve el saldo.',
+                            isIssued ? 'Anular cheque' : 'Marcar como protestado',
                           )
                         }
                         className={`flex-row items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 active:bg-neutral-50 ${
@@ -420,6 +467,29 @@ export default function ChequesScreen() {
                       >
                         <Ban size={14} color={colors.neutral500} />
                         <Text className="text-xs font-bold text-neutral-600">{isIssued ? 'Anular' : 'Protestado'}</Text>
+                      </Pressable>
+                    </>
+                  )}
+                  {cheque.statusName !== 'Pending' && (
+                    <>
+                      <Pressable
+                        disabled={busy}
+                        onPress={() => setDateAction({ kind: 'date', cheque })}
+                        className={`flex-row items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 active:bg-neutral-50 ${
+                          busy ? 'opacity-50' : ''
+                        }`}
+                      >
+                        <CalendarClock size={14} color={colors.neutral600} />
+                        <Text className="text-xs font-bold text-neutral-600">Cambiar fecha</Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={busy}
+                        onPress={() => handleRevert(cheque)}
+                        accessibilityLabel={`Deshacer el estado del cheque ${cheque.number}`}
+                        hitSlop={8}
+                        className={`rounded-lg p-2 active:bg-neutral-100 ${busy ? 'opacity-50' : ''}`}
+                      >
+                        {busy ? <ActivityIndicator size="small" color={colors.neutral400} /> : <Undo2 size={16} color={colors.neutral400} />}
                       </Pressable>
                     </>
                   )}
@@ -437,6 +507,28 @@ export default function ChequesScreen() {
             );
           })}
         </View>
+      )}
+
+      {dateAction && (
+        <ChequeDateModal
+          cheque={dateAction.cheque}
+          title={dateAction.kind === 'status' ? dateAction.title : 'Cambiar la fecha'}
+          description={
+            dateAction.kind === 'status'
+              ? dateAction.description
+              : dateAction.cheque.statusName === 'Cashed'
+                ? 'La fecha real en que se cobró o depositó. El movimiento cambia de fecha; el saldo no cambia.'
+                : 'La fecha real del cambio de estado.'
+          }
+          submitLabel={dateAction.kind === 'status' ? dateAction.submitLabel : 'Guardar fecha'}
+          initialDate={
+            dateAction.kind === 'status'
+              ? suggestedDate(dateAction.cheque)
+              : (dateAction.cheque.statusDate ?? dateAction.cheque.cashDate).slice(0, 10)
+          }
+          onClose={() => setDateAction(null)}
+          onSubmit={submitDateAction}
+        />
       )}
     </Screen>
   );

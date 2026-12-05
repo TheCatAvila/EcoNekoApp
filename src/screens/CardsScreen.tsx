@@ -3,19 +3,29 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import {
   AlertTriangle,
   Banknote,
+  CheckCircle2,
   CreditCard,
   HandCoins,
   Landmark,
   PiggyBank,
   Plus,
+  Scale,
   Wallet,
+  X,
 } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { formatCLP } from '../lib/currency';
 import { getErrorMessage, request } from '../lib/apiClient';
-import type { Account } from '../types/finance';
-import { analyzeStatement, confirmStatement, pickStatementFile } from '../services/statementsService';
+import { onAppEvents } from '../lib/events';
+import type { Account, CardItem } from '../types/finance';
 import { deleteLoan, getLoans, type Loan } from '../services/loansService';
+import { deleteAccount, deleteCard } from '../services/accountsService';
+import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
+import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
+import StatementsModal from '../components/statements/StatementsModal';
+import ReconcileModal from '../components/reconciliation/ReconcileModal';
+import ConfirmDeleteModal from '../components/ui/ConfirmDeleteModal';
+import NekoUploadHint from '../components/neko/NekoUploadHint';
 import LoanCard from '../components/loans/LoanCard';
 import AddLoanModal from '../components/loans/AddLoanModal';
 import PayLoanModal from '../components/loans/PayLoanModal';
@@ -25,18 +35,12 @@ import AddCardModal from '../components/cards/AddCardModal';
 import EditAccountModal from '../components/cards/EditAccountModal';
 import PayCardModal from '../components/cards/PayCardModal';
 import {
-  AnalyzingOverlay,
-  SavedStatementModal,
-  StatementReviewModal,
-} from '../components/cards/StatementModals';
-import {
   ACCOUNT_GROUPS,
+  ACCOUNT_TYPE_LABELS,
   canHaveCards,
   getAccountGroupKey,
   isLiquidAccount,
   type AccountGroupKey,
-  type StatementDraft,
-  type StatementDto,
 } from '../components/cards/shared';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ActionButton } from '../components/ui/buttons';
@@ -45,6 +49,9 @@ import { LoadingView, confirm } from '../components/ui/feedback';
 import { colors } from '../components/ui/theme';
 
 type FilterTab = 'all' | AccountGroupKey;
+
+// Qué se está por eliminar (abre el modal de confirmación)
+type DeleteTarget = { kind: 'account'; account: Account } | { kind: 'card'; card: CardItem; account: Account };
 
 // Ícono y colores de cada grupo (los textos están en ACCOUNT_GROUPS)
 const GROUP_ICONS: Record<AccountGroupKey, { Icon: LucideIcon; color: string; bg: string }> = {
@@ -84,9 +91,6 @@ function SummaryTile({
   );
 }
 
-// En iOS no se puede abrir un Modal mientras otro se está cerrando: esperamos la animación.
-const afterModalClose = (fn: () => void) => setTimeout(fn, 450);
-
 export default function CardsScreen() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -100,11 +104,16 @@ export default function CardsScreen() {
   const [payingLoan, setPayingLoan] = useState<Loan | null>(null);
   const [deletingLoanId, setDeletingLoanId] = useState<number | null>(null);
 
-  // Estado de cuenta: paso 1 (analizar) y paso 2 (revisar y confirmar)
-  const [uploadingAccountId, setUploadingAccountId] = useState<number | null>(null);
-  const [statementDraft, setStatementDraft] = useState<StatementDraft | null>(null);
-  const [isConfirmingStatement, setIsConfirmingStatement] = useState(false);
-  const [savedStatement, setSavedStatement] = useState<StatementDto | null>(null);
+  // Estados de cuenta de una tarjeta (subir, historial, editar, eliminar)
+  const [statementsAccount, setStatementsAccount] = useState<Account | null>(null);
+
+  // Eliminar cuenta o tarjeta (con historial se archiva)
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Cuadrador: null = cerrado; { } = todas las cuentas; { accountId } = una
+  const [reconcileTarget, setReconcileTarget] = useState<{ accountId?: number; name?: string } | null>(null);
 
   // Modales
   const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
@@ -176,48 +185,75 @@ export default function CardsScreen() {
     fetchAccounts();
   }, [fetchAccounts]);
 
-  /* ── Estado de cuenta ── */
+  // Lo que NekoAI registra (borradores confirmados) mueve saldos y cupos: se recargan solos
+  useEffect(() => onAppEvents([DRAFTS_CHANGED_EVENT, TRANSACTIONS_CHANGED_EVENT], () => fetchAccounts()), [fetchAccounts]);
 
-  const handleUploadStatement = async (accountId: number) => {
-    const file = await pickStatementFile();
-    if (!file) return;
+  /* ── Eliminar cuenta o tarjeta ── */
 
-    setUploadingAccountId(accountId);
-    try {
-      const draft = await analyzeStatement(accountId, file);
-      setUploadingAccountId(null);
-      afterModalClose(() => setStatementDraft(draft));
-    } catch (err) {
-      setUploadingAccountId(null);
-      Alert.alert(
-        'Error',
-        getErrorMessage(err, 'Hubo un error al analizar tu estado de cuenta. Inténtalo nuevamente.'),
-      );
-    }
+  const askDelete = (target: DeleteTarget) => {
+    setDeleteError(null);
+    setDeleteTarget(target);
   };
 
-  const handleCancelDraft = async () => {
-    const ok = await confirm('Descartar estado de cuenta', 'No se guardará ningún dato.', {
-      confirmText: 'Descartar',
-    });
-    if (ok) setStatementDraft(null);
-  };
-
-  const handleConfirmStatement = async () => {
-    if (!statementDraft) return;
-
-    setIsConfirmingStatement(true);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    setDeleteError(null);
     try {
-      const saved = await confirmStatement(statementDraft);
-      setStatementDraft(null);
-      afterModalClose(() => setSavedStatement(saved));
+      const result =
+        deleteTarget.kind === 'account' ? await deleteAccount(deleteTarget.account.id) : await deleteCard(deleteTarget.card.id);
+      setNotice(result?.message || (deleteTarget.kind === 'account' ? 'Cuenta eliminada.' : 'Tarjeta eliminada.'));
+      setDeleteTarget(null);
       fetchAccounts();
     } catch (err) {
-      Alert.alert('Error', getErrorMessage(err, 'Hubo un error al guardar el estado de cuenta. Inténtalo nuevamente.'));
+      setDeleteError(getErrorMessage(err, 'No se pudo eliminar. Inténtalo nuevamente.'));
     } finally {
-      setIsConfirmingStatement(false);
+      setIsDeleting(false);
     }
   };
+
+  // Texto del modal de confirmación según lo que se elimina
+  const deleteDialog = (() => {
+    if (!deleteTarget) return null;
+
+    if (deleteTarget.kind === 'card') {
+      const { card, account } = deleteTarget;
+      const digits = card.lastFourDigits ? ` •••• ${card.lastFourDigits}` : '';
+      return {
+        title: `¿Eliminar la tarjeta "${card.name}"?`,
+        description: `${card.name}${digits} · ${account.name}`,
+        consequences: [
+          'Deja de aparecer y de ofrecerse al registrar gastos.',
+          `El saldo y el cupo son de la cuenta ${account.name}, así que no cambian.`,
+          'Si tiene movimientos, se archiva: esos movimientos se conservan.',
+        ],
+        confirmLabel: 'Eliminar tarjeta',
+      };
+    }
+
+    const { account } = deleteTarget;
+    const isCredit = account.isCreditAccount;
+    const consequences = [
+      'Si tiene movimientos, se archiva: desaparece de tus cuentas y totales, pero sus movimientos se mantienen en tus meses anteriores.',
+      'Ya no podrás registrar movimientos en ella.',
+    ];
+    if (Math.round(account.balance || 0) !== 0) {
+      consequences.push(`Su ${isCredit ? 'cupo utilizado' : 'saldo'} (${formatCLP(account.balance)}) dejará de contar en tus totales.`);
+    }
+    if (account.cards.length > 0) {
+      consequences.push(
+        account.cards.length === 1 ? 'Su tarjeta también se elimina.' : `Sus ${account.cards.length} tarjetas también se eliminan.`,
+      );
+    }
+    consequences.push('Sus egresos e ingresos fijos se pausan (no se generan cobros ni ingresos nuevos).');
+
+    return {
+      title: `¿Eliminar la cuenta "${account.name}"?`,
+      description: [account.bankName, ACCOUNT_TYPE_LABELS[account.typeName] ?? account.typeName].filter(Boolean).join(' · '),
+      consequences,
+      confirmLabel: 'Eliminar cuenta',
+    };
+  })();
 
   const handleDeleteLoan = async (loan: Loan) => {
     const ok = await confirm(
@@ -260,25 +296,38 @@ export default function CardsScreen() {
 
   return (
     <Screen
-      contentClassName="p-4 gap-6 pb-10"
+      contentClassName="p-4 gap-6 pb-24"
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
         fetchAccounts();
       }}
     >
-      <AnalyzingOverlay visible={uploadingAccountId !== null} />
-
-      <StatementReviewModal
-        draft={statementDraft}
-        accountName={accounts.find((a) => a.id === statementDraft?.accountId)?.name}
-        isConfirming={isConfirmingStatement}
-        onChange={setStatementDraft}
-        onCancel={handleCancelDraft}
-        onConfirm={handleConfirmStatement}
+      <ConfirmDeleteModal
+        open={deleteDialog !== null}
+        title={deleteDialog?.title ?? ''}
+        description={deleteDialog?.description}
+        consequences={deleteDialog?.consequences}
+        confirmLabel={deleteDialog?.confirmLabel}
+        loading={isDeleting}
+        error={deleteError}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeleteTarget(null)}
       />
 
-      <SavedStatementModal statement={savedStatement} onClose={() => setSavedStatement(null)} />
+      {statementsAccount && (
+        <StatementsModal account={statementsAccount} onClose={() => setStatementsAccount(null)} onChanged={fetchAccounts} />
+      )}
+
+      <ReconcileModal
+        open={reconcileTarget !== null}
+        accountId={reconcileTarget?.accountId}
+        accountName={reconcileTarget?.name}
+        onClose={(changed) => {
+          setReconcileTarget(null);
+          if (changed) fetchAccounts(); // también recarga los créditos
+        }}
+      />
 
       <AddAccountModal
         open={isAddAccountModalOpen}
@@ -327,6 +376,13 @@ export default function CardsScreen() {
         actions={
           <>
             <ActionButton
+              variant="light"
+              onPress={() => setReconcileTarget({})}
+              disabled={accounts.length === 0 && loans.length === 0}
+              icon={<Scale size={16} color={colors.indigo700} />}
+              label="Cuadrar mis cuentas"
+            />
+            <ActionButton
               onPress={() => setIsAddAccountModalOpen(true)}
               icon={<Plus size={16} color={colors.white} />}
               label="Nueva cuenta"
@@ -352,6 +408,16 @@ export default function CardsScreen() {
         <View className="flex-row items-center gap-3 rounded-2xl border border-red-100 bg-red-50 p-4">
           <AlertTriangle size={20} color={colors.red600} />
           <Text className="flex-1 text-sm text-red-700">{error}</Text>
+        </View>
+      )}
+
+      {!!notice && (
+        <View accessibilityLiveRegion="polite" className="flex-row items-start gap-3 rounded-2xl border border-green-100 bg-green-50 p-4">
+          <CheckCircle2 size={20} color={colors.green600} />
+          <Text className="flex-1 text-sm text-green-800">{notice}</Text>
+          <Pressable onPress={() => setNotice(null)} accessibilityLabel="Cerrar aviso" hitSlop={8}>
+            <X size={16} color={colors.green700} />
+          </Pressable>
         </View>
       )}
 
@@ -411,13 +477,19 @@ export default function CardsScreen() {
           <Text className="mb-5 text-center text-sm text-neutral-500">
             Crea una cuenta para registrar tus saldos. Después podrás vincularle tus tarjetas.
           </Text>
-          <Pressable
-            onPress={() => setIsAddAccountModalOpen(true)}
-            className="flex-row items-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 active:bg-neutral-800"
-          >
-            <Plus size={16} color={colors.white} />
-            <Text className="text-sm font-bold text-white">Crear mi primera cuenta</Text>
-          </Pressable>
+          <View className="items-center gap-2">
+            <Pressable
+              onPress={() => setIsAddAccountModalOpen(true)}
+              className="flex-row items-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 active:bg-neutral-800"
+            >
+              <Plus size={16} color={colors.white} />
+              <Text className="text-sm font-bold text-white">Crear mi primera cuenta</Text>
+            </Pressable>
+            <NekoUploadHint
+              label="Subir estado de cuenta o cartola"
+              hint="NekoAI crea la cuenta o tarjeta por ti a partir del documento."
+            />
+          </View>
         </View>
       ) : (
         <View className="gap-8">
@@ -456,18 +528,20 @@ export default function CardsScreen() {
                         isDeleting={deletingLoanId === loan.id}
                         onPay={setPayingLoan}
                         onDelete={handleDeleteLoan}
+                        onReconcile={(l) => setReconcileTarget({ accountId: l.id, name: l.name })}
                       />
                     ))}
                   {group.accounts.map((account) => (
                     <AccountCard
                       key={account.id}
                       account={account}
-                      isUploading={uploadingAccountId === account.id}
-                      uploadDisabled={uploadingAccountId !== null}
                       onEdit={() => setEditingAccount(account)}
                       onAddCard={() => setAddCardModal({ open: true, accountId: account.id })}
                       onPay={() => setPayingAccount(account)}
-                      onUploadStatement={() => handleUploadStatement(account.id)}
+                      onStatements={() => setStatementsAccount(account)}
+                      onReconcile={() => setReconcileTarget({ accountId: account.id, name: account.name })}
+                      onDelete={() => askDelete({ kind: 'account', account })}
+                      onDeleteCard={(card) => askDelete({ kind: 'card', card, account })}
                     />
                   ))}
                 </View>

@@ -104,13 +104,23 @@ Solo JavaScript (react-native-svg ya venía con la app): **no hace falta un buil
 
 `CategoryStyle` (lib/expenseCategories) tiene un campo extra `iconColor`: en RN el color del ícono va como prop.
 
-## Pendiente
+## Fase 2c (2026-12-05): Cuentas y Cheques
 
-**Fase 2c — Cuentas y Cheques**
-- Historial de estados de cuenta, editor y eliminar (`statementsService` de la app sigue en la versión
-  anterior porque `CardsScreen` usa su firma vieja: actualizarlo junto con esa pantalla)
-- Cuadrador (`ReconcileModal`), detección de suscripciones, eliminar cuentas y tarjetas
-- Cheques: fecha de cobro/depósito y cambios de estado
+Solo JavaScript: **no hace falta un build nuevo de EAS**.
+
+| Pieza | Archivos |
+|---|---|
+| Estados de cuenta: subir PDF, historial por cuenta, abrir/editar lo leído (movimientos y cuotas) y eliminar | `src/services/statementsService.ts` (ya en la versión de la web, con `pickStatementFile`), `components/statements/StatementsModal`, `StatementEditorModal` |
+| Cuadrar mis cuentas: hallazgos por cuenta, borradores para corregir y "Confirmar todo" (también desde un crédito) | `components/reconciliation/ReconcileModal`, `components/loans/LoanCard` |
+| Eliminar cuentas, tarjetas y créditos con la lista de consecuencias | `components/ui/ConfirmDeleteModal`, `components/cards/AccountCard`, `src/screens/CardsScreen.tsx` |
+| Pagar tarjeta con la fecha de hoy al mediodía (evita que caiga en el día anterior por zona horaria) | `components/cards/PayCardModal` |
+| Cheques: elegir la fecha real al cobrar/depositar/anular/protestar, "Cambiar fecha" y deshacer | `components/cheques/ChequeDateModal`, `src/screens/ChequesScreen.tsx` |
+| Pantallas vacías con "Subir a NekoAI"; Cuentas y Cheques se actualizan al confirmar borradores | `NekoUploadHint`, `onAppEvents` |
+
+Se quitó `components/cards/StatementModals.tsx`: los tipos de estados de cuenta viven en `statementsService`.
+La detección de suscripciones quedó en la fase 2b (pestaña Fijos de Egresos).
+
+## Pendiente
 
 **Fase 2d — Planes, reportes y ajustes**
 - Planes y pago **con Google Play Billing** (decidido el 2026-12-05): la política de pagos de Google Play
