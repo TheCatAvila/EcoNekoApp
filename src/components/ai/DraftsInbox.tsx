@@ -2,12 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 import { Inbox, Phone, Sparkles } from 'lucide-react-native';
 import { ModalSheet } from '../ui/ModalSheet';
-import DraftQuickCard from './DraftQuickCard';
-import { getDrafts, getPendingDraftsCount, onDraftsChanged, type AiDraft } from '../../services/aiDraftsService';
 import { colors } from '../ui/theme';
+import DraftCard from './DraftCard';
+import DocumentQuestionCard from './DocumentQuestionCard';
+import ConfirmAllDrafts from './ConfirmAllDrafts';
+import { DRAFTS_CHANGED_EVENT, getDrafts, getPendingDraftsCount, type AiDraft } from '../../services/aiDraftsService';
+import {
+  DOCUMENTS_CHANGED_EVENT,
+  getResumableDocuments,
+  resumePendingDocuments,
+  type AiDocument,
+} from '../../services/documentsService';
+import { onAppEvent } from '../../lib/events';
 
 /*
- * Bandeja de borradores (equivale a DraftsInbox + el aviso del navbar en la web).
+ * Bandeja de borradores (equivale a DraftsInbox + el aviso del navbar en la web): lo que NekoAI
+ * dejó propuesto y el usuario aún no confirma, más los documentos que esperan una respuesta.
  * Se abre sola una vez por sesión de la app si hay pendientes ("la próxima vez que entres a la app"),
  * desde el aviso del inicio y con openDraftsInbox().
  */
@@ -24,44 +34,67 @@ export const markDraftsInboxShown = () => {
   autoShown = true;
 };
 
-/** Cantidad de borradores pendientes, siempre al día (al confirmar, al volver a la app, al cortar). */
+/**
+ * Pendientes por revisar (borradores + documentos que esperan respuesta), siempre al día:
+ * al confirmar, al responder un documento, al volver a la app y al cortar una llamada.
+ */
 export function usePendingDraftsCount() {
-  const [count, setCount] = useState(0);
+  const [drafts, setDrafts] = useState(0);
+  const [waitingDocuments, setWaitingDocuments] = useState(0);
 
-  const refresh = useCallback(() => {
+  const refreshDrafts = useCallback(() => {
     getPendingDraftsCount()
-      .then(setCount)
+      .then(setDrafts)
       .catch(() => undefined);
   }, []);
 
+  const refreshDocuments = useCallback(() => {
+    getResumableDocuments()
+      .then((docs) => setWaitingDocuments(docs.filter((d) => d.status === 'needs_input').length))
+      .catch(() => undefined);
+  }, []);
+
+  const refresh = useCallback(() => {
+    refreshDrafts();
+    refreshDocuments();
+  }, [refreshDrafts, refreshDocuments]);
+
   useEffect(() => {
     refresh();
-    const offDrafts = onDraftsChanged(refresh);
-    const appState = AppState.addEventListener('change', (state) => {
+    const offDrafts = onAppEvent(DRAFTS_CHANGED_EVENT, refreshDrafts);
+    const offDocuments = onAppEvent(DOCUMENTS_CHANGED_EVENT, refreshDocuments);
+    const appState = AppState.addEventListener('change', (state: string) => {
       if (state === 'active') refresh();
     });
     return () => {
       offDrafts();
+      offDocuments();
       appState.remove();
     };
-  }, [refresh]);
+  }, [refresh, refreshDrafts, refreshDocuments]);
 
-  return { count, refresh };
+  return { count: drafts + waitingDocuments, refresh };
 }
 
 /** Va una sola vez en el layout de la app (con sesión). */
 export default function DraftsInbox() {
   const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<AiDraft[]>([]);
+  const [questions, setQuestions] = useState<AiDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { count } = usePendingDraftsCount();
+  const { count, refresh } = usePendingDraftsCount();
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setDrafts(await getDrafts('pending'));
+      const [pending, docs] = await Promise.all([
+        getDrafts('pending'),
+        getResumableDocuments().catch(() => [] as AiDocument[]),
+      ]);
+      setDrafts(pending);
+      setQuestions(docs.filter((d) => d.status === 'needs_input'));
     } catch {
       setError('No pudimos cargar tus borradores.');
     } finally {
@@ -74,8 +107,18 @@ export default function DraftsInbox() {
     openListeners.add(listener);
     return () => {
       openListeners.delete(listener);
+      // La bandeja solo se desmonta al cerrar sesión: el próximo ingreso la vuelve a mostrar si hay pendientes
+      autoShown = false;
     };
   }, []);
+
+  // Al entrar: se retoman los documentos que quedaron a medias (ej: se cerró la app mientras NekoAI leía).
+  // Corre en segundo plano; sus borradores llegan a la bandeja.
+  useEffect(() => {
+    resumePendingDocuments()
+      .catch(() => 0)
+      .finally(refresh);
+  }, [refresh]);
 
   // "La próxima vez que entre a la app": se abre sola una vez por sesión si hay pendientes
   useEffect(() => {
@@ -89,17 +132,23 @@ export default function DraftsInbox() {
     if (open) load();
   }, [open, load]);
 
+  // Al confirmar o descartar, el borrador se queda visible con su nuevo estado hasta cerrar la bandeja
   const handleChange = (updated: AiDraft) => setDrafts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
 
+  // Cambio de cuenta de un documento: el borrador anterior se reemplaza por el nuevo
+  const handleReplace = (oldId: number, replacements: AiDraft[]) =>
+    setDrafts((prev) => prev.flatMap((d) => (d.id === oldId ? replacements : [d])));
+
+  const pendingCount = drafts.filter((d) => d.status === 'pending').length;
+  // Lo que se pidió por voz va primero: al volver a la app es lo que el usuario espera revisar
   const voiceDrafts = drafts.filter((d) => d.source === 'voice');
   const otherDrafts = drafts.filter((d) => d.source !== 'voice');
-  const pending = drafts.filter((d) => d.status === 'pending').length;
 
   return (
     <ModalSheet open={open} onClose={() => setOpen(false)}>
       <View className="mb-1 flex-row items-center gap-3 pr-8">
         <View className="h-10 w-10 items-center justify-center rounded-2xl bg-amber-100">
-          <Inbox size={20} color={colors.amber500} />
+          <Inbox size={20} color={colors.amber700} />
         </View>
         <View className="flex-1">
           <Text className="text-xl font-bold text-neutral-900">Borradores por confirmar</Text>
@@ -119,16 +168,20 @@ export default function DraftsInbox() {
               <Text className="text-sm font-bold text-red-500">Reintentar</Text>
             </Pressable>
           </View>
-        ) : drafts.length === 0 ? (
+        ) : drafts.length === 0 && questions.length === 0 ? (
           <View className="items-center py-8">
             <Sparkles size={32} color={colors.amber400} />
             <Text className="mt-3 text-sm font-bold text-neutral-700">No tienes borradores pendientes</Text>
             <Text className="mt-1 text-center text-xs text-neutral-500">
-              Llama a NekoAI y dile lo que compraste: te deja el borrador listo.
+              Pídele a NekoAI que anote un gasto o adjúntale un estado de cuenta, una cartola o una boleta.
             </Text>
           </View>
         ) : (
           <>
+            <ConfirmAllDrafts drafts={drafts} onUpdated={handleChange} />
+            {questions.map((doc) => (
+              <DocumentQuestionCard key={`doc-${doc.id}`} document={doc} onResolved={load} />
+            ))}
             {voiceDrafts.length > 0 && (
               <View className="flex-row items-center gap-1.5 pt-1">
                 <Phone size={14} color={colors.neutral500} />
@@ -136,15 +189,15 @@ export default function DraftsInbox() {
               </View>
             )}
             {voiceDrafts.map((draft) => (
-              <DraftQuickCard key={draft.id} draft={draft} onChange={handleChange} />
+              <DraftCard key={draft.id} draft={draft} onChange={handleChange} onReplace={handleReplace} />
             ))}
-            {voiceDrafts.length > 0 && otherDrafts.length > 0 && (
+            {voiceDrafts.length > 0 && (otherDrafts.length > 0 || questions.length > 0) && (
               <Text className="pt-2 text-xs font-bold text-neutral-500">Del chat y tus documentos</Text>
             )}
             {otherDrafts.map((draft) => (
-              <DraftQuickCard key={draft.id} draft={draft} onChange={handleChange} />
+              <DraftCard key={draft.id} draft={draft} onChange={handleChange} onReplace={handleReplace} />
             ))}
-            {pending === 0 && (
+            {pendingCount === 0 && questions.length === 0 && (
               <Text className="pt-2 text-center text-xs text-neutral-500">¡Listo! No te quedan borradores pendientes.</Text>
             )}
           </>

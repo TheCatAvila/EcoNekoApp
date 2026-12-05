@@ -1,4 +1,6 @@
 import { request } from '../lib/apiClient';
+import type { DetectedSubscription } from './subscriptionDetectionService';
+import { emitAppEvent, onAppEvent } from '../lib/events';
 
 /*
  * Borradores de NekoAI (etapa 2). NekoAI solo los PROPONE; el usuario los confirma aquí.
@@ -23,7 +25,12 @@ export type AiDraftType =
   | 'loanPayment'
   | 'transactionEdit'
   | 'transactionDelete'
-  | 'chequeStatus';
+  | 'chequeStatus'
+  | 'recurringIncome'
+  | 'expectedIncome'
+  | 'recurringIncomeChange'
+  | 'entityDelete'
+  | 'balanceAdjustment';
 export type AiDraftStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface ExpenseDraftPayload {
@@ -113,6 +120,8 @@ export interface StatementDraftPayload {
   officialTotalBilled: number;
   transactions: StatementDraftItem[];
   sourceFileName?: string | null;
+  /** Cobros que parecen suscripciones: las marcadas se crean como egreso fijo al confirmar. */
+  detectedSubscriptions?: DetectedSubscription[];
 }
 
 export type BatchItemKind = 'expense' | 'income' | 'refund' | 'cardPayment';
@@ -141,6 +150,8 @@ export interface MovementBatchDraftPayload {
   setBalanceToClosing: boolean;
   items: BatchDraftItem[];
   sourceFileName?: string | null;
+  /** Cargos que parecen suscripciones (PAC, cargos automáticos): las marcadas se crean como egreso fijo. */
+  detectedSubscriptions?: DetectedSubscription[];
 }
 
 // ---------------------------------------------------------------- Etapa 4: compromisos
@@ -184,6 +195,8 @@ export interface SubscriptionDraftPayload {
   firstBillingDate: string;
   categoryId?: number | null;
   categoryName?: string | null;
+  /** Si se detectó en el historial: por qué (ej: "Se repite cada mes · se cobra desde agosto"). */
+  detectedReason?: string | null;
 }
 
 /** Compra en cuotas que ya se venía pagando. */
@@ -282,6 +295,114 @@ export interface ChequeStatusDraftPayload {
   statusDate?: string | null;
 }
 
+// ---------------------------------------------------------------- Ingresos por recibir
+
+/** Desde esa fecha el ingreso fijo pasa a ser amount (ej: el sueldo sube en enero). */
+export interface RecurringIncomeAmountStep {
+  /** 'YYYY-MM-DD' */
+  effectiveFrom: string;
+  amount: number;
+}
+
+/**
+ * Ingreso fijo nuevo. frequency (IncomeFrequency): 1 semanal, 2 quincenal, 3 mensual.
+ * amount es el monto del PRIMER pago; los siguientes cambios van en amountChanges.
+ */
+export interface RecurringIncomeDraftPayload {
+  accountId: number;
+  accountName: string;
+  amount: number;
+  description: string;
+  categoryId?: number | null;
+  categoryName?: string | null;
+  frequency: number;
+  /** Día del mes (1-31), solo mensual. */
+  executionDay?: number | null;
+  firstPaymentDate: string;
+  amountChanges: RecurringIncomeAmountStep[];
+}
+
+/** Ingreso de una sola vez que llegará en expectedDate (queda "por recibir"). */
+export interface ExpectedIncomeDraftPayload {
+  accountId: number;
+  accountName: string;
+  amount: number;
+  description: string;
+  categoryId?: number | null;
+  categoryName?: string | null;
+  expectedDate: string;
+}
+
+/**
+ * Cambio en un ingreso fijo ya configurado. action: 1 = modificar, 2 = pausar, 3 = reactivar.
+ * current* es cómo estaba al preparar el borrador; los new* en null no cambian.
+ */
+export interface RecurringIncomeChangeDraftPayload {
+  recurringIncomeId: number;
+  description: string;
+  accountName: string;
+  isOneTime: boolean;
+  currentAmount: number;
+  currentExecutionDay?: number | null;
+  currentNextPaymentDate?: string | null;
+  action: number;
+  newAmount?: number | null;
+  /** Desde cuándo rige newAmount; null = desde el próximo pago. */
+  amountEffectiveFrom?: string | null;
+  newExecutionDay?: number | null;
+  newDescription?: string | null;
+  /** Solo ingresos de una sola vez. */
+  newDate?: string | null;
+}
+
+// ---------------------------------------------------------------- Eliminar por NekoAI
+
+/** Qué se elimina en un borrador 'entityDelete' (cada uno usa el mismo DELETE que el botón de la app). */
+export type DeleteTarget =
+  | 'account'
+  | 'card'
+  | 'statement'
+  | 'subscription'
+  | 'installmentPlan'
+  | 'loan'
+  | 'recurringIncome'
+  | 'cheque';
+
+/**
+ * Eliminar una cuenta, tarjeta, estado de cuenta, egreso fijo, compra en cuotas, crédito, ingreso fijo o cheque.
+ * name, detail y note son cómo estaba al preparar el borrador (solo para mostrar).
+ */
+export interface EntityDeleteDraftPayload {
+  target: DeleteTarget;
+  targetLabel: string;
+  entityId: number;
+  name: string;
+  detail?: string | null;
+  amount?: number | null;
+  /** true = tiene historial y se archiva en vez de borrarse (cuentas, tarjetas, créditos con pagos). */
+  willArchive?: boolean;
+  /** Qué pasa al eliminarlo. */
+  note?: string | null;
+}
+
+// ---------------------------------------------------------------- Cuadrador
+
+/**
+ * Ajuste que propone el cuadrador: dejar el saldo, cupo utilizado o deuda en newBalance.
+ * isBaseline = no cambia el monto: lo fija como punto de partida. Si el saldo cambió desde que se preparó, no se aplica.
+ */
+export interface BalanceAdjustmentDraftPayload {
+  accountId: number;
+  accountName: string;
+  accountKind: 'credit' | 'liquid' | 'loan';
+  /** "Cupo utilizado", "Saldo" o "Deuda". */
+  balanceLabel: string;
+  currentBalance: number;
+  newBalance: number;
+  isBaseline?: boolean;
+  reason?: string | null;
+}
+
 interface DraftBase {
   id: number;
   typeLabel: string;
@@ -313,16 +434,82 @@ export type AiDraft =
   | (DraftBase & { type: 'loanPayment'; payload: LoanPaymentDraftPayload })
   | (DraftBase & { type: 'transactionEdit'; payload: TransactionEditDraftPayload })
   | (DraftBase & { type: 'transactionDelete'; payload: TransactionDeleteDraftPayload })
-  | (DraftBase & { type: 'chequeStatus'; payload: ChequeStatusDraftPayload });
+  | (DraftBase & { type: 'chequeStatus'; payload: ChequeStatusDraftPayload })
+  | (DraftBase & { type: 'recurringIncome'; payload: RecurringIncomeDraftPayload })
+  | (DraftBase & { type: 'expectedIncome'; payload: ExpectedIncomeDraftPayload })
+  | (DraftBase & { type: 'recurringIncomeChange'; payload: RecurringIncomeChangeDraftPayload })
+  | (DraftBase & { type: 'entityDelete'; payload: EntityDeleteDraftPayload })
+  | (DraftBase & { type: 'balanceAdjustment'; payload: BalanceAdjustmentDraftPayload });
 
 /**
- * Corregir o eliminar un movimiento y cambiar el estado de un cheque: se confirman tal cual
- * (para otro cambio, se le pide a NekoAI o se edita en la app).
+ * Corregir o eliminar un movimiento, eliminar otra cosa (cuenta, tarjeta, estado de cuenta...), cambiar el estado de
+ * un cheque o cambiar un ingreso fijo: se confirman tal cual (para otro cambio, se le pide a NekoAI o se edita en la app).
  */
 export const isChangeDraft = (
   draft: AiDraft,
-): draft is Extract<AiDraft, { type: 'transactionEdit' | 'transactionDelete' | 'chequeStatus' }> =>
-  draft.type === 'transactionEdit' || draft.type === 'transactionDelete' || draft.type === 'chequeStatus';
+): draft is Extract<
+  AiDraft,
+  {
+    type: 'transactionEdit' | 'transactionDelete' | 'entityDelete' | 'chequeStatus' | 'recurringIncomeChange' | 'balanceAdjustment';
+  }
+> =>
+  draft.type === 'balanceAdjustment' ||
+  draft.type === 'transactionEdit' ||
+  draft.type === 'transactionDelete' ||
+  draft.type === 'entityDelete' ||
+  draft.type === 'chequeStatus' ||
+  draft.type === 'recurringIncomeChange';
+
+/** Borradores que eliminan algo (movimientos u otras cosas): se confirman con "Confirmar y eliminar". */
+export const isDeleteDraft = (draft: AiDraft): boolean =>
+  draft.type === 'transactionDelete' || draft.type === 'entityDelete';
+
+/** Etiqueta del tipo para mostrar: en las eliminaciones dice qué se elimina ("Eliminar cuenta"). */
+export const draftTypeLabel = (draft: AiDraft): string =>
+  draft.type === 'entityDelete' && draft.payload.targetLabel
+    ? `Eliminar ${draft.payload.targetLabel.toLowerCase()}`
+    : draft.typeLabel;
+
+/** Ingreso fijo nuevo o ingreso por recibir: se editan con IncomeDraftEditor. */
+export type IncomePlanDraft = Extract<AiDraft, { type: 'recurringIncome' | 'expectedIncome' }>;
+export const isIncomePlanDraft = (draft: AiDraft): draft is IncomePlanDraft =>
+  draft.type === 'recurringIncome' || draft.type === 'expectedIncome';
+
+/** IncomeFrequency → "semanal", "quincenal", "mensual", "una vez" (igual que el resumen del servidor). */
+export function incomeFrequencyText(frequency: number): string {
+  switch (frequency) {
+    case 0:
+      return 'diario';
+    case 1:
+      return 'semanal';
+    case 2:
+      return 'quincenal';
+    case 3:
+      return 'mensual';
+    case 5:
+      return 'una vez';
+    default:
+      return 'periódico';
+  }
+}
+
+/** Qué cambia en un ingreso fijo, ej: "$1.500.000 → $1.700.000 desde 1 ene 2027 · día 30 → 29" o "pausar". */
+export function recurringIncomeChangeText(p: RecurringIncomeChangeDraftPayload, formatMoney: (n: number) => string): string {
+  const fmt = (iso?: string | null) =>
+    iso ? new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  if (p.action === 2) return p.isOneTime ? 'Cancelar (ya no se espera)' : 'Pausar (deja de proyectarse)';
+  if (p.action === 3) return 'Reactivar';
+  const parts: string[] = [];
+  if (p.newAmount != null)
+    parts.push(
+      `${formatMoney(p.currentAmount)} → ${formatMoney(p.newAmount)} ${p.amountEffectiveFrom ? `desde el ${fmt(p.amountEffectiveFrom)}` : 'desde el próximo pago'}`,
+    );
+  if (p.newExecutionDay != null)
+    parts.push(`día ${p.currentExecutionDay != null ? `${p.currentExecutionDay} → ` : ''}${p.newExecutionDay}`);
+  if (p.newDate) parts.push(`fecha ${p.currentNextPaymentDate ? `${fmt(p.currentNextPaymentDate)} → ` : ''}${fmt(p.newDate)}`);
+  if (p.newDescription) parts.push(`nombre «${p.newDescription}»`);
+  return parts.length > 0 ? parts.join(' · ') : 'Sin cambios';
+}
 
 /** Texto del cambio de un cheque, ej: "cobrado el 30 may 2026" o "fecha 29 nov → 30 may 2026". */
 export function chequeStatusChangeText(p: ChequeStatusDraftPayload): string {
@@ -361,18 +548,10 @@ export const isDocumentDraft = (
 export type AnyDraftPayload = AiDraft['payload'];
 
 /** Se emite al confirmar o descartar: el aviso del menú y el dashboard se actualizan solos. */
-/* En la web es un evento de window; en móvil, un listener simple (igual que onUnauthorized). */
-type DraftsListener = () => void;
-const draftsListeners = new Set<DraftsListener>();
-
-export function onDraftsChanged(listener: DraftsListener) {
-  draftsListeners.add(listener);
-  return () => {
-    draftsListeners.delete(listener);
-  };
-}
-
-export const notifyDraftsChanged = () => draftsListeners.forEach((listener) => listener());
+export const DRAFTS_CHANGED_EVENT = 'econeko:drafts-changed';
+export const notifyDraftsChanged = () => emitAppEvent(DRAFTS_CHANGED_EVENT);
+/** Escucha los cambios de borradores. Devuelve la función para dejar de escuchar. */
+export const onDraftsChanged = (listener: () => void) => onAppEvent(DRAFTS_CHANGED_EVENT, listener);
 
 export const FREQUENCY_LABELS: Record<number, string> = { 1: 'Semanal', 2: 'Mensual', 3: 'Anual' };
 

@@ -23,6 +23,21 @@ export const colors = {
   lime50: '#f7fee7',
   blue600: '#2563eb',
   purple600: '#9333ea',
+  // Íconos de los tipos de borrador de NekoAI (text-*-700 en la web)
+  neutral200: '#e5e5e5',
+  neutral600: '#525252',
+  red700: '#b91c1c',
+  amber600: '#d97706',
+  amber700: '#b45309',
+  amber800: '#92400e',
+  green700: '#15803d',
+  blue700: '#1d4ed8',
+  purple700: '#7e22ce',
+  sky700: '#0369a1',
+  emerald700: '#047857',
+  pink700: '#be185d',
+  orange700: '#c2410c',
+  indigo700: '#4338ca',
 } as const;
 
 /** Gradiente de marca (from-red-500 via-yellow-400 to-green-500). */

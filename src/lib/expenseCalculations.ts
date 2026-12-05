@@ -49,11 +49,36 @@ export function calculateFixedSummary(
   };
 }
 
-export function groupExpensesByCard(expenses: FixedExpense[], filter: ExpenseFilter): ExpenseGroup[] {
+export type ExpenseSort = 'date' | 'amount' | 'name';
+
+export interface ExpenseQuery {
+  filter: ExpenseFilter;
+  search?: string;
+  sort?: ExpenseSort;
+}
+
+const normalize = (text: string) =>
+  text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+const SORTERS: Record<ExpenseSort, (a: FixedExpense, b: FixedExpense) => number> = {
+  date: (a, b) => a.nextChargeDate.localeCompare(b.nextChargeDate),
+  amount: (a, b) => b.monthlyAmount - a.monthlyAmount,
+  name: (a, b) => a.name.localeCompare(b.name, 'es'),
+};
+
+/** Agrupa por tarjeta aplicando tipo, búsqueda (sin tildes) y orden. Grupos de mayor a menor subtotal. */
+export function groupExpensesByCard(
+  expenses: FixedExpense[],
+  { filter, search = '', sort = 'date' }: ExpenseQuery
+): ExpenseGroup[] {
   const groups = new Map<number, ExpenseGroup>();
+  const term = normalize(search);
 
   for (const expense of expenses) {
     if (filter !== 'all' && expense.type !== filter) continue;
+    if (term && !normalize(expense.name).includes(term) && !normalize(expense.cardAlias).includes(term)) {
+      continue;
+    }
 
     const group = groups.get(expense.cardId) ?? {
       cardId: expense.cardId,
@@ -67,8 +92,7 @@ export function groupExpensesByCard(expenses: FixedExpense[], filter: ExpenseFil
     groups.set(expense.cardId, group);
   }
 
-  return Array.from(groups.values()).map((g) => ({
-    ...g,
-    items: g.items.sort((a, b) => a.nextChargeDate.localeCompare(b.nextChargeDate)),
-  }));
+  return Array.from(groups.values())
+    .map((g) => ({ ...g, items: [...g.items].sort(SORTERS[sort]) }))
+    .sort((a, b) => b.subtotal - a.subtotal);
 }

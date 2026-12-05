@@ -16,6 +16,12 @@ export interface FixedExpense {
   nextChargeDate: string;           // 'YYYY-MM-DD'
   /** Cuotas leídas desde un estado de cuenta (sin plan): no se pueden eliminar desde aquí. */
   isFromStatement?: boolean;
+  /** Datos extra de las suscripciones (para proyectarlas en la vista de todos los egresos). */
+  accountName?: string;
+  cardName?: string | null;
+  categoryId?: number | null;
+  categoryName?: string | null;
+  categoryIcon?: string | null;
 }
 
 export interface CreateFixedExpensePayload {
@@ -132,6 +138,11 @@ const subscriptionToExpense = (dto: SubscriptionItemDto): FixedExpense => ({
   totalInstallments: null,
   paidInstallments: null,
   nextChargeDate: dto.nextBillingDate,
+  accountName: dto.accountName,
+  cardName: dto.cardName,
+  categoryId: dto.categoryId,
+  categoryName: dto.categoryName,
+  categoryIcon: dto.categoryIcon,
 });
 
 const installmentToExpense = (dto: InstallmentItemDto): FixedExpense => ({

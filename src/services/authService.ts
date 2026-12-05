@@ -3,6 +3,7 @@ import type {
   AuthResponse,
   ChangePasswordRequest,
   ForgotPasswordRequest,
+  GoogleLoginRequest,
   LoginRequest,
   RegisterRequest,
   ResetPasswordRequest,
@@ -12,6 +13,10 @@ import type {
 export const authService = {
   login: (dto: LoginRequest) =>
     request<AuthResponse>('/auth/login', { method: 'POST', body: dto }),
+
+  /** Envía el ID token de Google; el backend valida, crea/vincula la cuenta y deja la cookie de sesión. */
+  googleLogin: (dto: GoogleLoginRequest) =>
+    request<AuthResponse>('/auth/google', { method: 'POST', body: dto }),
 
   register: (dto: RegisterRequest) =>
     request<null>('/auth/register', { method: 'POST', body: dto }),

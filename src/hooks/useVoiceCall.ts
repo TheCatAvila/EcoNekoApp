@@ -7,6 +7,8 @@ import {
   type VoiceEndReason,
   type VoiceServerMessage,
 } from '../services/voiceService';
+import { API_ERROR_CODES, CREDITS_CHANGED_EVENT } from '../lib/apiClient';
+import { emitAppEvent } from '../lib/events';
 import type { AiDraft } from '../services/aiDraftsService';
 
 /*
@@ -66,6 +68,8 @@ export function useVoiceCall() {
   const [warning, setWarning] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
+  /** La llamada no pudo empezar porque no quedan créditos hoy (la pantalla ofrece ver los planes). */
+  const [creditsExhausted, setCreditsExhausted] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const micRef = useRef<MicrophoneStream | null>(null);
@@ -136,6 +140,8 @@ export function useVoiceCall() {
       setToolName(null);
       toolRef.current = null;
       setLines((prev) => prev.map((l) => ({ ...l, done: true })));
+      // La llamada pudo gastar créditos: la barra se actualiza
+      emitAppEvent(CREDITS_CHANGED_EVENT);
 
       if (failure && !result) {
         setError(failure);
@@ -215,7 +221,11 @@ export function useVoiceCall() {
           break;
 
         case 'ending':
-          setWarning(`La llamada se cortará en ${message.secondsLeft} segundos.`);
+          setWarning(
+            message.reason === 'credits'
+              ? `Te queda poco crédito por hoy: la llamada se cortará en ${message.secondsLeft} segundos.`
+              : `La llamada se cortará en ${message.secondsLeft} segundos.`,
+          );
           break;
 
         case 'hangup':
@@ -224,9 +234,16 @@ export function useVoiceCall() {
           stopAudio();
           setStatus('ending');
           if (message.reason === 'time') setWarning('Se cumplió el tiempo máximo de la llamada.');
+          if (message.reason === 'credits') setWarning('Se acabaron tus créditos de NekoAI de hoy.');
           break;
 
         case 'error':
+          if (message.code === API_ERROR_CODES.CreditsExhausted) {
+            // No alcanza ni para un minuto: no se llega a conectar
+            setCreditsExhausted(true);
+            finish(null, message.message);
+            break;
+          }
           setError(message.message);
           break;
 
@@ -245,6 +262,7 @@ export function useVoiceCall() {
     activeRef.current = true;
 
     // Estado limpio
+    setCreditsExhausted(false);
     const attempt = ++attemptRef.current;
     finishedRef.current = false;
     endingRef.current = false;
@@ -412,6 +430,7 @@ export function useVoiceCall() {
     warning,
     elapsed,
     micLevel,
+    creditsExhausted,
     start,
     hangUp,
     interrupt,

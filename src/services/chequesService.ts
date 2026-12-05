@@ -11,6 +11,8 @@ import { request } from '../lib/apiClient';
  *   GET    /Cheques/me[?direction=Issued|Received&status=Pending|...]
  *   POST   /Cheques                 → 409 si el número ya existe en esa cuenta
  *   PATCH  /Cheques/{id}/status     → { status: 2|3|4, statusDate }
+ *   PATCH  /Cheques/{id}/date       → { statusDate }  (etapa 6b: corrige la fecha de cobro y la del movimiento)
+ *   POST   /Cheques/{id}/revert     → etapa 6b: vuelve a pendiente y revierte el saldo
  *   DELETE /Cheques/{id}            → si estaba cobrado, revierte el movimiento
  */
 
@@ -75,3 +77,11 @@ export const updateChequeStatus = (id: number, status: ChequeStatus, statusDate:
 
 export const deleteCheque = (id: number) =>
   request<null>(`/Cheques/${id}`, { method: 'DELETE', auth: true });
+
+/** Etapa 6b: corrige la fecha real de cobro/depósito (o de anulación/protesto). */
+export const changeChequeDate = (id: number, statusDate: string) =>
+  request<Cheque>(`/Cheques/${id}/date`, { method: 'PATCH', body: { statusDate }, auth: true });
+
+/** Etapa 6b: deshace el cobro, depósito o anulación; el cheque vuelve a pendiente. */
+export const revertCheque = (id: number) =>
+  request<Cheque>(`/Cheques/${id}/revert`, { method: 'POST', auth: true });

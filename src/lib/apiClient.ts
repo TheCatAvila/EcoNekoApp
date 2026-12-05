@@ -1,5 +1,6 @@
 // src/lib/apiClient.ts
 import { tokenStorage } from './storage';
+import { emitAppEvent } from './events';
 
 // En Expo las variables públicas deben empezar con EXPO_PUBLIC_ (ver .env.example).
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_ECONEKOAPI_BASE_URL ?? '';
@@ -16,9 +17,28 @@ const REQUEST_TIMEOUT_MS = 20_000;
 /** Analizar un estado de cuenta con IA puede tardar bastante más. */
 const UPLOAD_TIMEOUT_MS = 180_000;
 
+/**
+ * Se emite cuando una acción pudo gastar créditos de NekoAI (o el servidor dijo que no alcanzan):
+ * CreditsProvider vuelve a pedir el saldo. Las rutas que gastan se detectan aquí, así ningún componente
+ * tiene que acordarse de avisar. La llamada de voz lo emite al terminar (useVoiceCall).
+ */
+export const CREDITS_CHANGED_EVENT = 'econeko:credits-changed';
+
+/** Rutas de la API que gastan créditos (chat, lectura de documentos y estados de cuenta). */
+const CREDIT_SPENDING_PATHS = ['/AiChat/ask', '/AiDocuments', '/Statements/analyze'];
+
+const notifyCreditsIfNeeded = (path: string, method: string, status: number) => {
+  const spends = method !== 'GET' && CREDIT_SPENDING_PATHS.some((p) => path.startsWith(p));
+  if (spends || status === 402) emitAppEvent(CREDITS_CHANGED_EVENT);
+};
+
 /** Códigos de error de negocio que envía el backend en `errors.code`. */
 export const API_ERROR_CODES = {
   EmailNotVerified: 'EMAIL_NOT_VERIFIED',
+  /** Cuenta nueva con Google sin aceptar Términos/Privacidad: mostrar los checks y reintentar. */
+  ConsentRequired: 'CONSENT_REQUIRED',
+  /** No quedan créditos de NekoAI (HTTP 402). `details` trae required, remaining, resetsAt y planId. */
+  CreditsExhausted: 'CREDITS_EXHAUSTED',
 } as const;
 
 export class ApiError extends Error {
@@ -28,6 +48,8 @@ export class ApiError extends Error {
   fieldErrors: Record<string, string[]>;
   /** Código de negocio (ej: EMAIL_NOT_VERIFIED). */
   code?: string;
+  /** Datos extra que acompañan al código (ej: CREDITS_EXHAUSTED trae resetsAt). */
+  details?: Record<string, unknown>;
 
   constructor(
     message: string,
@@ -35,6 +57,7 @@ export class ApiError extends Error {
     errors: string[] = [],
     fieldErrors: Record<string, string[]> = {},
     code?: string,
+    details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -42,7 +65,20 @@ export class ApiError extends Error {
     this.errors = errors;
     this.fieldErrors = fieldErrors;
     this.code = code;
+    this.details = details;
   }
+}
+
+/** ¿El error es por falta de créditos de NekoAI? */
+export const isCreditsExhausted = (err: unknown): err is ApiError =>
+  err instanceof ApiError && err.code === API_ERROR_CODES.CreditsExhausted;
+
+/** Código de negocio y sus datos ({ code, ...datos } en `errors`). */
+function extractBusinessError(payload: any): { code?: string; details?: Record<string, unknown> } {
+  const errors = payload?.errors;
+  if (!errors || typeof errors !== 'object' || Array.isArray(errors) || typeof errors.code !== 'string') return {};
+  const { code, ...details } = errors as Record<string, unknown>;
+  return { code: code as string, details };
 }
 
 /** Mensaje legible de cualquier error (ApiError o Error), con un texto por defecto. */
@@ -83,6 +119,8 @@ interface RequestOptions {
 function extractErrors(payload: any): string[] {
   const errors = payload?.errors;
   if (Array.isArray(errors)) return errors.map(String);
+  // Error de negocio ({ code, ...datos }): no son mensajes
+  if (errors && typeof errors === 'object' && typeof errors.code === 'string') return [];
   if (errors && typeof errors === 'object') {
     return Object.entries(errors)
       .filter(([key]) => key !== 'code')
@@ -141,9 +179,10 @@ export async function request<T>(
   }
 
   const payload = await response.json().catch(() => null);
+  notifyCreditsIfNeeded(path, method, response.status);
 
   if (!response.ok || payload?.success === false) {
-    if (response.status === 401 && auth) {
+    if (response.status === 401 && (auth || formData)) {
       unauthorizedListeners.forEach((listener) => listener());
     }
 
@@ -153,9 +192,33 @@ export async function request<T>(
       payload?.title ??
       errors[0] ??
       (response.status === 413 ? 'El archivo es demasiado grande (máximo 15 MB).' : 'Ocurrió un error inesperado.');
-    const code = typeof payload?.errors?.code === 'string' ? payload.errors.code : undefined;
-    throw new ApiError(message, response.status, errors, extractFieldErrors(payload), code);
+    const { code, details } = extractBusinessError(payload);
+    throw new ApiError(message, response.status, errors, extractFieldErrors(payload), code, details);
   }
 
   return payload?.data as T;
 }
+
+/** Archivo elegido en el teléfono (expo-document-picker / cámara). */
+export interface PickedFile {
+  uri: string;
+  name: string;
+  mimeType?: string | null;
+  size?: number | null;
+}
+
+/** En React Native un archivo de FormData se manda como { uri, name, type }. */
+export function appendFile(form: FormData, field: string, file: PickedFile) {
+  form.append(field, {
+    uri: file.uri,
+    name: file.name,
+    type: file.mimeType || 'application/octet-stream',
+  } as unknown as Blob);
+}
+
+/**
+ * Envía un formulario multipart (ej: PDF del estado de cuenta). Igual que requestForm de la web.
+ * No se fija Content-Type para que se agregue el boundary.
+ */
+export const requestForm = <T,>(path: string, formData: FormData) =>
+  request<T>(path, { method: 'POST', formData, auth: true });

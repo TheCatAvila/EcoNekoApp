@@ -1,4 +1,15 @@
 import { request } from '../lib/apiClient';
+import type { AiDraft } from './aiDraftsService';
+import type { MessageAttachment } from './documentsService';
+
+/*
+ * NekoAI (etapa 1): las conversaciones se guardan en el servidor.
+ *   POST   /AiChat/ask                          { message, conversationId?, attachmentIds? }
+ *   GET    /AiChat/conversations                mis conversaciones (más recientes primero)
+ *   GET    /AiChat/conversations/{id}/messages  mensajes en orden cronológico
+ *   DELETE /AiChat/conversations/{id}
+ * El historial ya no se envía desde el navegador: el backend lo lee de la conversación.
+ */
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -6,43 +17,91 @@ export interface ChatMessage {
   id: string;
   role: MessageRole;
   content: string;
+  /** Hora (o fecha y hora si no es de hoy) ya formateada para mostrar. */
   createdAt: string;
   suggestedFollowUps?: string[];
-}
-
-export interface ChatHistoryItemDto {
-  role: MessageRole;
-  content: string;
-}
-
-export interface SendChatMessageRequestDto {
-  message: string;
-  history: ChatHistoryItemDto[];
+  /** Borradores que NekoAI propuso en esta respuesta (etapa 2). */
+  drafts?: AiDraft[];
+  /** Documentos que el usuario adjuntó a este mensaje (etapa 3). */
+  attachments?: MessageAttachment[];
 }
 
 export interface SendChatMessageResponseDto {
   reply: string;
   suggestedFollowUps?: string[];
+  conversationId: number;
+  conversationTitle: string;
+  messageId: number;
+  userMessageId?: number;
+  drafts?: AiDraft[];
+  attachments?: MessageAttachment[];
 }
 
-export async function sendChatMessageApi(
-  message: string,
-  history: ChatMessage[]
-): Promise<SendChatMessageResponseDto> {
-  // Enviamos los últimos 10 mensajes para mantener el contexto sin sobrecargar tokens
-  const compactHistory: ChatHistoryItemDto[] = history.slice(-10).map((msg) => ({
-    role: msg.role,
-    content: msg.content,
-  }));
+export interface ConversationSummary {
+  id: number;
+  title: string;
+  createdAt: string;
+  lastMessageAt: string;
+  messageCount: number;
+  lastMessagePreview: string | null;
+}
 
-  const payload: SendChatMessageRequestDto = {
-    message: message.trim(),
-    history: compactHistory,
-  };
+interface StoredMessageDto {
+  id: number;
+  role: MessageRole;
+  content: string;
+  suggestedFollowUps: string[];
+  createdAt: string;
+  drafts?: AiDraft[];
+  attachments?: MessageAttachment[];
+}
 
-  return await request<SendChatMessageResponseDto>('/AiChat/ask', {
+const isSameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/** "14:32" si es de hoy; "28 nov, 14:32" si es de otro día. */
+export const formatMessageTime = (date: Date) => {
+  const time = date.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+  if (isSameDay(date, new Date())) return time;
+  return `${date.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}, ${time}`;
+};
+
+/** "Hoy", "Ayer" o "28 nov" para la lista de conversaciones. */
+export const formatConversationDate = (iso: string) => {
+  const date = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (isSameDay(date, today)) return 'Hoy';
+  if (isSameDay(date, yesterday)) return 'Ayer';
+  return date.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
+};
+
+export const sendChatMessageApi = (message: string, conversationId: number | null, attachmentIds: number[] = []) =>
+  request<SendChatMessageResponseDto>('/AiChat/ask', {
     method: 'POST',
-    body: payload,
+    body: { message: message.trim(), conversationId, attachmentIds: attachmentIds.length ? attachmentIds : undefined },
     auth: true,
   });
+
+export const getConversations = async (): Promise<ConversationSummary[]> =>
+  (await request<ConversationSummary[]>('/AiChat/conversations', { auth: true })) ?? [];
+
+export async function getConversationMessages(conversationId: number): Promise<ChatMessage[]> {
+  const list = await request<StoredMessageDto[]>(`/AiChat/conversations/${conversationId}/messages`, {
+    auth: true,
+  });
+
+  return (list ?? []).map((m) => ({
+    id: `srv-${m.id}`,
+    role: m.role,
+    content: m.content,
+    createdAt: formatMessageTime(new Date(m.createdAt)),
+    suggestedFollowUps: m.suggestedFollowUps?.length ? m.suggestedFollowUps : undefined,
+    drafts: m.drafts?.length ? m.drafts : undefined,
+    attachments: m.attachments?.length ? m.attachments : undefined,
+  }));
 }
+
+export const deleteConversation = (conversationId: number) =>
+  request<boolean>(`/AiChat/conversations/${conversationId}`, { method: 'DELETE', auth: true });

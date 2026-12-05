@@ -15,6 +15,9 @@ import {
   TextField,
 } from '../../components/auth/ui';
 import { Banner } from '../../components/ui/feedback';
+import ConsentCheckboxes, { CONSENT_REQUIRED_MESSAGE } from '../../components/legal/ConsentCheckboxes';
+import { emptyConsentChoices, hasAllRequired, toConsentDecisions } from '../../services/consentService';
+import type { ConsentChoices } from '../../types/consent';
 
 interface FormState {
   firstName: string;
@@ -24,7 +27,7 @@ interface FormState {
   confirmPassword: string;
 }
 
-type FormErrors = Partial<Record<keyof FormState, string>>;
+type FormErrors = Partial<Record<keyof FormState | 'consent', string>>;
 
 const INITIAL_FORM: FormState = {
   firstName: '',
@@ -34,7 +37,7 @@ const INITIAL_FORM: FormState = {
   confirmPassword: '',
 };
 
-function validate(form: FormState): FormErrors {
+function validate(form: FormState, consent: ConsentChoices): FormErrors {
   const errors: FormErrors = {};
 
   if (!form.firstName.trim()) errors.firstName = 'Ingresa tu nombre.';
@@ -50,6 +53,8 @@ function validate(form: FormState): FormErrors {
     errors.confirmPassword = 'Las contraseñas no coinciden.';
   }
 
+  if (!hasAllRequired(consent)) errors.consent = CONSENT_REQUIRED_MESSAGE;
+
   return errors;
 }
 
@@ -58,6 +63,13 @@ export default function RegisterScreen() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Checks de consentimiento: siempre parten desmarcados
+  const [consent, setConsent] = useState<ConsentChoices>(emptyConsentChoices);
+
+  const handleConsentChange = (next: ConsentChoices) => {
+    setConsent(next);
+    if (hasAllRequired(next) && errors.consent) setErrors((prev) => ({ ...prev, consent: undefined }));
+  };
 
   const setField = (field: keyof FormState) => (value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -67,7 +79,7 @@ export default function RegisterScreen() {
   const handleSubmit = async () => {
     setServerError(null);
 
-    const validationErrors = validate(form);
+    const validationErrors = validate(form, consent);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
 
@@ -80,6 +92,7 @@ export default function RegisterScreen() {
         lastName: form.lastName.trim(),
         email,
         password: form.password,
+        consents: toConsentDecisions(consent),
       });
 
       pendingEmailStorage.set(email);
@@ -163,6 +176,8 @@ export default function RegisterScreen() {
         error={errors.confirmPassword}
         placeholder="Repite la contraseña"
       />
+
+      <ConsentCheckboxes value={consent} onChange={handleConsentChange} error={errors.consent} disabled={loading} />
 
       {!!serverError && <Banner>{serverError}</Banner>}
 

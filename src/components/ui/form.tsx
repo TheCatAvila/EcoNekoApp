@@ -26,6 +26,36 @@ export function Label({ children, small = false }: { children: ReactNode; small?
   );
 }
 
+/** Etiqueta + control + ayuda opcional (equivale a <Field> de los modales web). */
+export function Field({
+  label,
+  hint,
+  children,
+  className = '',
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <View className={className}>
+      <Label>{label}</Label>
+      {children}
+      {!!hint && <Text className="mt-1 text-[11px] text-neutral-400">{hint}</Text>}
+    </View>
+  );
+}
+
+/** Mensaje de error chico bajo un formulario o tarjeta. */
+export function ErrorNote({ children }: { children: ReactNode }) {
+  return (
+    <View className="rounded-xl border border-red-100 bg-red-50 px-3 py-2">
+      <Text className="text-xs font-medium text-red-600">{children}</Text>
+    </View>
+  );
+}
+
 /* ───────────── Input ───────────── */
 
 interface InputProps extends TextInputProps {
@@ -282,30 +312,40 @@ export function NumericValueInput({
   value,
   onChangeValue,
   decimals = false,
+  allowNegative = false,
+  onClear,
   ...props
 }: Omit<InputProps, 'value' | 'onChangeText' | 'keyboardType'> & {
   value: number | null | undefined;
   onChangeValue: (value: number) => void;
   decimals?: boolean;
+  /** Permite montos negativos (ej: devoluciones en un estado de cuenta). */
+  allowNegative?: boolean;
+  /** Se llama en vez de onChangeValue(0) cuando se borra todo (para campos opcionales que quedan en null). */
+  onClear?: () => void;
 }) {
   const [text, setText] = useState(value == null ? '' : String(value));
 
   // Sincroniza si el valor cambia desde afuera (ej: al cargar un borrador).
+  // "-" o "12." cuentan como su número para no pisar lo que se está escribiendo.
   const externalText = value == null ? '' : String(value);
-  if (Number(text || 0) !== Number(value ?? 0) && text !== externalText) {
+  if ((Number(text) || 0) !== Number(value ?? 0) && text !== externalText) {
     setText(externalText);
   }
 
   return (
     <Input
-      keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
+      keyboardType={allowNegative ? 'numbers-and-punctuation' : decimals ? 'decimal-pad' : 'number-pad'}
       value={text}
       onChangeText={(raw) => {
-        const clean = decimals
+        const negative = allowNegative && raw.trim().startsWith('-');
+        const digits = decimals
           ? raw.replace(',', '.').replace(/[^\d.]/g, '')
           : raw.replace(/\D/g, '');
+        const clean = negative ? `-${digits}` : digits;
         setText(clean);
-        onChangeValue(Number(clean) || 0);
+        if (clean === '' && onClear) onClear();
+        else onChangeValue(Number(clean) || 0);
       }}
       {...props}
     />

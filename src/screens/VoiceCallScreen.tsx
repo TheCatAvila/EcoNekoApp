@@ -5,9 +5,10 @@ import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { AlertCircle, Cat, CheckCircle2, Mic, MicOff, Phone, PhoneOff, Sparkles } from 'lucide-react-native';
 import { useVoiceCall, type VoiceCallStatus, type VoiceCallSummary } from '../hooks/useVoiceCall';
-import { toolStatusLabel } from '../services/voiceService';
+import { VOICE_CALL_ENDED_EVENT, toolStatusLabel } from '../services/voiceService';
+import { emitAppEvent } from '../lib/events';
 import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
-import DraftQuickCard from '../components/ai/DraftQuickCard';
+import DraftCard from '../components/ai/DraftCard';
 import { markDraftsInboxShown } from '../components/ai/DraftsInbox';
 import { Gradient } from '../components/ui/Gradient';
 import { brandGradient, colors } from '../components/ui/theme';
@@ -51,6 +52,7 @@ export default function VoiceCallScreen({ onClose }: Props) {
     if (!summary || savedRef.current) return;
     savedRef.current = true;
     notifyDraftsChanged();
+    emitAppEvent(VOICE_CALL_ENDED_EVENT);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
   }, [summary]);
 
@@ -80,22 +82,32 @@ export default function VoiceCallScreen({ onClose }: Props) {
         </View>
 
         {status === 'ended' && summary ? (
-          <CallSummary summary={summary} error={call.error} onDraftChange={call.updateSummaryDraft} onClose={onClose} />
+          <CallSummary
+            summary={summary}
+            error={call.error}
+            onDraftChange={call.updateSummaryDraft}
+            onDraftReplace={call.replaceSummaryDraft}
+            onClose={onClose}
+          />
         ) : status === 'error' ? (
           <View className="flex-1 items-center justify-center px-6">
             <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-red-500/15">
               <AlertCircle size={32} color={colors.red400} />
             </View>
-            <Text className="mb-2 text-lg font-bold text-white">{STATUS_TEXT.error}</Text>
+            <Text className="mb-2 text-lg font-bold text-white">
+              {call.creditsExhausted ? 'Se acabaron tus créditos de hoy' : STATUS_TEXT.error}
+            </Text>
             <Text className="mb-8 text-center text-sm text-neutral-400">{call.error}</Text>
             <View className="flex-row gap-3">
               <Pressable onPress={onClose} className="rounded-full bg-white/10 px-5 py-3 active:bg-white/20">
                 <Text className="text-sm font-bold text-white">Cerrar</Text>
               </Pressable>
-              <Pressable onPress={start} className="flex-row items-center gap-2 rounded-full bg-green-500 px-5 py-3 active:bg-green-600">
-                <Phone size={16} color={colors.neutral900} />
-                <Text className="text-sm font-bold text-neutral-900">Volver a llamar</Text>
-              </Pressable>
+              {!call.creditsExhausted && (
+                <Pressable onPress={start} className="flex-row items-center gap-2 rounded-full bg-green-500 px-5 py-3 active:bg-green-600">
+                  <Phone size={16} color={colors.neutral900} />
+                  <Text className="text-sm font-bold text-neutral-900">Volver a llamar</Text>
+                </Pressable>
+              )}
             </View>
           </View>
         ) : (
@@ -243,11 +255,13 @@ function CallSummary({
   summary,
   error,
   onDraftChange,
+  onDraftReplace,
   onClose,
 }: {
   summary: VoiceCallSummary;
   error: string | null;
   onDraftChange: (draft: AiDraft) => void;
+  onDraftReplace: (oldId: number, replacements: AiDraft[]) => void;
   onClose: () => void;
 }) {
   const pending = summary.drafts.filter((d) => d.status === 'pending').length;
@@ -279,7 +293,7 @@ function CallSummary({
         {total > 0 && (
           <View className="mt-5 gap-3">
             {summary.drafts.map((draft) => (
-              <DraftQuickCard key={draft.id} draft={draft} onChange={onDraftChange} />
+              <DraftCard key={draft.id} draft={draft} onChange={onDraftChange} onReplace={onDraftReplace} />
             ))}
           </View>
         )}

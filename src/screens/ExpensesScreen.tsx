@@ -35,7 +35,7 @@ export default function ExpensesScreen() {
     () => calculateFixedSummary(expenses, summary?.totalIncome ?? null),
     [expenses, summary],
   );
-  const groups = useMemo(() => groupExpensesByCard(expenses, filter), [expenses, filter]);
+  const groups = useMemo(() => groupExpensesByCard(expenses, { filter }), [expenses, filter]);
 
   const handleDelete = async (expense: FixedExpense) => {
     const ok = await confirm('Eliminar egreso', `¿Eliminar "${expense.name}" de tus egresos fijos?`, {

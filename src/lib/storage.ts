@@ -41,3 +41,17 @@ export const pendingEmailStorage = {
     pendingEmail = null;
   },
 };
+
+const PLAN_ONBOARDING_KEY = 'econeko_plan_onboarding';
+
+/**
+ * Marca que un usuario recién registrado aún no elige plan (igual que la web).
+ * Se guarda al registrarse (aún no hay sesión) y se usa en el primer login para llevarlo a Planes.
+ * Se limpia cuando elige un plan (Gratis o de pago).
+ */
+export const planOnboardingStorage = {
+  isPending: async (email: string) =>
+    (await AsyncStorage.getItem(PLAN_ONBOARDING_KEY))?.toLowerCase() === email.trim().toLowerCase(),
+  set: (email: string) => AsyncStorage.setItem(PLAN_ONBOARDING_KEY, email.trim().toLowerCase()),
+  clear: () => AsyncStorage.removeItem(PLAN_ONBOARDING_KEY),
+};

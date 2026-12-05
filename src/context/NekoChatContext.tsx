@@ -1,0 +1,476 @@
+// src/context/NekoChatContext.tsx
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import * as DocumentPicker from 'expo-document-picker';
+import { router } from 'expo-router';
+import {
+  deleteConversation as deleteConversationApi,
+  formatMessageTime,
+  getConversationMessages,
+  getConversations,
+  sendChatMessageApi,
+  type ChatMessage,
+  type ConversationSummary,
+} from '../services/chatService';
+import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
+import { isCreditsExhausted, type PickedFile } from '../lib/apiClient';
+import {
+  DOCUMENT_MIME_TYPES,
+  MAX_ATTACHMENTS,
+  MAX_DOCUMENT_BYTES,
+  deleteDocument,
+  notifyDocumentsChanged,
+  uploadDocument,
+} from '../services/documentsService';
+import { VOICE_CALL_ENDED_EVENT } from '../services/voiceService';
+import { onAppEvent } from '../lib/events';
+
+/*
+ * Estado del chat con NekoAI compartido por toda la app (port de la web, etapa 6a).
+ * En la web lo usaban el panel flotante y la página /asistente; en el teléfono lo usa la pestaña
+ * NekoAI y cualquier pantalla que quiera abrir el chat o el selector de documentos.
+ */
+
+/** Archivo adjunto en el cuadro de texto: se sube apenas se elige y se envía con el mensaje. */
+export interface PendingAttachment {
+  localId: string;
+  fileName: string;
+  sizeBytes: number;
+  status: 'uploading' | 'ready' | 'error';
+  documentId?: number;
+  error?: string;
+}
+
+/** Extensiones que NekoAI sabe leer. */
+const ACCEPTED_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'csv', 'xlsx'];
+
+const isAcceptedFile = (file: PickedFile) => {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  return (
+    ACCEPTED_EXTENSIONS.includes(ext) ||
+    file.mimeType === 'application/pdf' ||
+    !!file.mimeType?.startsWith('image/')
+  );
+};
+
+interface NekoChatContextValue {
+  // Conversación
+  messages: ChatMessage[];
+  conversationId: number | null;
+  conversations: ConversationSummary[];
+  loadingConversations: boolean;
+  loadingHistory: boolean;
+  isLoading: boolean;
+  sendingDocuments: boolean;
+  input: string;
+  setInput: (value: string) => void;
+  ensureLoaded: () => void;
+  openConversation: (id: number) => Promise<void>;
+  resetChat: () => void;
+  deleteConversation: (id: number) => Promise<void>;
+  send: (text?: string) => Promise<void>;
+
+  // Borradores dentro de los mensajes
+  updateDraft: (updated: AiDraft) => void;
+  replaceDraft: (oldId: number, replacements: AiDraft[]) => void;
+
+  // Adjuntos
+  attachments: PendingAttachment[];
+  readyAttachments: PendingAttachment[];
+  uploadingAttachments: boolean;
+  canAttachMore: boolean;
+  /** Agrega archivos ya elegidos. Devuelve un aviso si alguno no se pudo agregar. */
+  addFiles: (files: PickedFile[]) => string | null;
+  /** Aviso temporal de la última vez que se agregaron archivos (formato o cantidad). */
+  attachNotice: string | null;
+  removeAttachment: (attachment: PendingAttachment) => void;
+  /** Abre el selector de archivos del teléfono. */
+  pickFiles: () => Promise<void>;
+
+  /** Lleva a la pestaña NekoAI (en la web abría el panel flotante). */
+  openPanel: () => void;
+  /** Abre NekoAI y el selector de documentos (desde tips y estados vacíos). */
+  openUpload: () => void;
+  /** Abre la llamada de voz a pantalla completa. */
+  openCall: () => void;
+  /** Recarga la lista de conversaciones (la llamada queda guardada como una conversación más). */
+  refreshConversations: () => Promise<void>;
+}
+
+const NekoChatContext = createContext<NekoChatContextValue | null>(null);
+
+export function NekoChatProvider({ children }: { children: ReactNode }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [loadingConversations, setLoadingConversations] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [sendingDocuments, setSendingDocuments] = useState(false);
+  const [input, setInput] = useState('');
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [attachNotice, setAttachNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const loadStartedRef = useRef(false);
+  /** El usuario ya eligió qué ver (envió, abrió otra o pidió un chat nuevo): no se pisa al terminar de cargar. */
+  const userChoseRef = useRef(false);
+  const attachmentsRef = useRef<PendingAttachment[]>([]);
+  attachmentsRef.current = attachments;
+
+  const readyAttachments = useMemo(
+    () => attachments.filter((a) => a.status === 'ready' && a.documentId),
+    [attachments],
+  );
+  const uploadingAttachments = attachments.some((a) => a.status === 'uploading');
+  const canAttachMore = attachments.filter((a) => a.status !== 'error').length < MAX_ATTACHMENTS;
+
+  // ------------------------------------------------------------------ conversaciones
+
+  const loadConversation = useCallback(async (id: number) => {
+    setLoadingHistory(true);
+    try {
+      const history = await getConversationMessages(id);
+      setMessages(history);
+      setConversationId(id);
+    } catch {
+      // Si se eliminó (o venció) en otro dispositivo, se saca de la lista
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      setMessages([]);
+      setConversationId(null);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, []);
+
+  const openConversation = useCallback(
+    async (id: number) => {
+      userChoseRef.current = true;
+      await loadConversation(id);
+    },
+    [loadConversation],
+  );
+
+  /** Carga la lista una sola vez (al entrar a NekoAI) y abre la más reciente. */
+  const ensureLoaded = useCallback(() => {
+    if (loadStartedRef.current) return;
+    loadStartedRef.current = true;
+    setLoadingConversations(true);
+    getConversations()
+      .then((list) => {
+        setConversations(list);
+        if (list.length > 0 && !userChoseRef.current) loadConversation(list[0].id);
+      })
+      .catch(() => {
+        // Sin historial el chat funciona igual; se reintenta la próxima vez
+        loadStartedRef.current = false;
+      })
+      .finally(() => setLoadingConversations(false));
+  }, [loadConversation]);
+
+  /** Nuevo chat: el próximo mensaje crea otra conversación; la anterior queda guardada. */
+  const resetChat = useCallback(() => {
+    if (isLoading) return;
+    userChoseRef.current = true;
+    setMessages([]);
+    setConversationId(null);
+  }, [isLoading]);
+
+  const deleteConversation = useCallback(
+    async (id: number) => {
+      await deleteConversationApi(id);
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (id === conversationId) {
+        setMessages([]);
+        setConversationId(null);
+      }
+    },
+    [conversationId],
+  );
+
+  // ------------------------------------------------------------------ adjuntos
+
+  const addFiles = useCallback((list: PickedFile[]): string | null => {
+    if (list.length === 0) return null;
+
+    const used = attachmentsRef.current.filter((a) => a.status !== 'error').length;
+    const free = Math.max(0, MAX_ATTACHMENTS - used);
+    const accepted = list.filter(isAcceptedFile);
+    const selected = accepted.slice(0, free);
+
+    let warning: string | null = null;
+    if (accepted.length < list.length) warning = 'Solo leo PDF, fotos (JPG, PNG, HEIC), CSV o Excel.';
+    if (accepted.length > free)
+      warning = `Puedo leer hasta ${MAX_ATTACHMENTS} documentos por mensaje. Envía estos y luego adjunta el resto.`;
+    clearTimeout(noticeTimerRef.current);
+    setAttachNotice(warning);
+    if (warning) noticeTimerRef.current = setTimeout(() => setAttachNotice(null), 7000);
+
+    for (const file of selected) {
+      const localId = `att-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const size = file.size ?? 0;
+      if (size > MAX_DOCUMENT_BYTES) {
+        setAttachments((prev) => [
+          ...prev,
+          { localId, fileName: file.name, sizeBytes: size, status: 'error', error: 'Máximo 10 MB' },
+        ]);
+        continue;
+      }
+
+      setAttachments((prev) => [...prev, { localId, fileName: file.name, sizeBytes: size, status: 'uploading' }]);
+      uploadDocument(file)
+        .then((doc) =>
+          setAttachments((prev) =>
+            prev.map((a) =>
+              a.localId === localId
+                ? { ...a, status: 'ready', documentId: doc.id, sizeBytes: a.sizeBytes || doc.sizeBytes }
+                : a,
+            ),
+          ),
+        )
+        .catch((err) =>
+          setAttachments((prev) =>
+            prev.map((a) =>
+              a.localId === localId
+                ? { ...a, status: 'error', error: err instanceof Error && err.message ? err.message : 'No se pudo subir' }
+                : a,
+            ),
+          ),
+        );
+    }
+    return warning;
+  }, []);
+
+  const removeAttachment = useCallback((attachment: PendingAttachment) => {
+    setAttachments((prev) => prev.filter((a) => a.localId !== attachment.localId));
+    // Se borra del servidor (si no, se limpia solo al día siguiente)
+    if (attachment.documentId) deleteDocument(attachment.documentId).catch(() => undefined);
+  }, []);
+
+  const pickFiles = useCallback(async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: DOCUMENT_MIME_TYPES,
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      addFiles(
+        result.assets.map((asset: { uri: string; name: string; mimeType?: string; size?: number }) => ({
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType,
+          size: asset.size,
+        })),
+      );
+    } catch {
+      setAttachNotice('No pude abrir tus archivos. Inténtalo de nuevo.');
+    }
+  }, [addFiles]);
+
+  // ------------------------------------------------------------------ envío
+
+  const send = useCallback(
+    async (textToSend?: string) => {
+      const query = (textToSend ?? input).trim();
+      const sentAttachments = attachmentsRef.current.filter((a) => a.status === 'ready' && a.documentId);
+      const stillUploading = attachmentsRef.current.some((a) => a.status === 'uploading');
+      if ((!query && sentAttachments.length === 0) || isLoading || stillUploading) return;
+
+      userChoseRef.current = true;
+      const userMessage: ChatMessage = {
+        id: `user-${Date.now()}`,
+        role: 'user',
+        content: query || (sentAttachments.length === 1 ? 'Te adjunto este documento.' : 'Te adjunto estos documentos.'),
+        createdAt: formatMessageTime(new Date()),
+        attachments: sentAttachments.length
+          ? sentAttachments.map((a) => ({ documentId: a.documentId!, fileName: a.fileName, status: 'pending' as const }))
+          : undefined,
+      };
+
+      setMessages((prev) => [...prev, userMessage]);
+      setInput('');
+      // Los adjuntos con error se quedan para que el usuario los vea y los quite
+      setAttachments((prev) => prev.filter((a) => a.status === 'error'));
+      setSendingDocuments(sentAttachments.length > 0);
+      setIsLoading(true);
+
+      try {
+        // El historial lo lee el backend desde la conversación guardada
+        const response = await sendChatMessageApi(
+          query,
+          conversationId,
+          sentAttachments.map((a) => a.documentId!),
+        );
+
+        // Estado final de cada adjunto (leído, esperando respuesta, con error...)
+        if (response.attachments?.length) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === userMessage.id
+                ? {
+                    ...m,
+                    id: response.userMessageId ? `srv-${response.userMessageId}` : m.id,
+                    attachments: response.attachments,
+                  }
+                : m,
+            ),
+          );
+          notifyDocumentsChanged();
+        }
+
+        const assistantMessage: ChatMessage = {
+          id: `srv-${response.messageId}`,
+          role: 'assistant',
+          content: response.reply,
+          createdAt: formatMessageTime(new Date()),
+          suggestedFollowUps: response.suggestedFollowUps?.length ? response.suggestedFollowUps : undefined,
+          drafts: response.drafts?.length ? response.drafts : undefined,
+        };
+
+        setMessages((prev) => [...prev, assistantMessage]);
+        // Borradores nuevos: el aviso de la bandeja se actualiza
+        if (response.drafts?.length) notifyDraftsChanged();
+        setConversationId(response.conversationId);
+
+        // La conversación queda primera en la lista (nueva o continuada)
+        setConversations((prev) => [
+          {
+            id: response.conversationId,
+            title: response.conversationTitle,
+            createdAt: prev.find((c) => c.id === response.conversationId)?.createdAt ?? new Date().toISOString(),
+            lastMessageAt: new Date().toISOString(),
+            messageCount: (prev.find((c) => c.id === response.conversationId)?.messageCount ?? 0) + 2,
+            lastMessagePreview: response.reply.replace(/\*\*/g, '').slice(0, 90),
+          },
+          ...prev.filter((c) => c.id !== response.conversationId),
+        ]);
+      } catch (err) {
+        const errorMessage: ChatMessage = {
+          id: `err-${Date.now()}`,
+          role: 'assistant',
+          content: isCreditsExhausted(err)
+            ? // Sin créditos: el mensaje de la API ya dice cuándo se recargan (la barra muestra "Mejorar plan")
+              err.message
+            : err instanceof Error && err.message
+              ? `No pude procesar tu consulta en este momento: ${err.message}`
+              : 'No pude conectarme con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+          createdAt: formatMessageTime(new Date()),
+        };
+        setMessages((prev) => [...prev, errorMessage]);
+        // Los documentos no alcanzaron a enviarse: vuelven al cuadro de texto para reintentar
+        if (sentAttachments.length) setAttachments((prev) => [...sentAttachments, ...prev]);
+      } finally {
+        setIsLoading(false);
+        setSendingDocuments(false);
+      }
+    },
+    [input, isLoading, conversationId],
+  );
+
+  // ------------------------------------------------------------------ borradores
+
+  /** Un borrador cambió (confirmado, descartado o con error): se actualiza en su mensaje. */
+  const updateDraft = useCallback(
+    (updated: AiDraft) =>
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.drafts?.some((d) => d.id === updated.id)
+            ? { ...m, drafts: m.drafts.map((d) => (d.id === updated.id ? updated : d)) }
+            : m,
+        ),
+      ),
+    [],
+  );
+
+  /** Cambio de cuenta de un documento: el borrador se reemplaza por el nuevo en su mensaje. */
+  const replaceDraft = useCallback(
+    (oldId: number, replacements: AiDraft[]) =>
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.drafts?.some((d) => d.id === oldId)
+            ? { ...m, drafts: m.drafts.flatMap((d) => (d.id === oldId ? replacements : [d])) }
+            : m,
+        ),
+      ),
+    [],
+  );
+
+  // ------------------------------------------------------------------ navegación
+
+  const openPanel = useCallback(() => {
+    ensureLoaded();
+    router.navigate('/asistente');
+  }, [ensureLoaded]);
+
+  const openUpload = useCallback(() => {
+    openPanel();
+    pickFiles();
+  }, [openPanel, pickFiles]);
+
+  const openCall = useCallback(() => router.push('/llamar'), []);
+
+  const refreshConversations = useCallback(async () => {
+    try {
+      setConversations(await getConversations());
+    } catch {
+      /* la lista se vuelve a cargar al abrir el chat */
+    }
+  }, []);
+
+  // Al cortar una llamada: queda guardada como conversación (solo si la lista ya se había cargado)
+  useEffect(
+    () =>
+      onAppEvent(VOICE_CALL_ENDED_EVENT, () => {
+        if (loadStartedRef.current) refreshConversations();
+      }),
+    [refreshConversations],
+  );
+
+  const value: NekoChatContextValue = {
+    messages,
+    conversationId,
+    conversations,
+    loadingConversations,
+    loadingHistory,
+    isLoading,
+    sendingDocuments,
+    input,
+    setInput,
+    ensureLoaded,
+    openConversation,
+    resetChat,
+    deleteConversation,
+    send,
+    updateDraft,
+    replaceDraft,
+    attachments,
+    readyAttachments,
+    uploadingAttachments,
+    canAttachMore,
+    addFiles,
+    attachNotice,
+    removeAttachment,
+    pickFiles,
+    openPanel,
+    openUpload,
+    openCall,
+    refreshConversations,
+  };
+
+  return <NekoChatContext.Provider value={value}>{children}</NekoChatContext.Provider>;
+}
+
+export function useNekoChat(): NekoChatContextValue {
+  const ctx = useContext(NekoChatContext);
+  if (!ctx) throw new Error('useNekoChat debe usarse dentro de NekoChatProvider');
+  return ctx;
+}

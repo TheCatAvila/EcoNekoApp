@@ -19,10 +19,34 @@ export function useExpenseDependencies() {
     //    últimos 4 dígitos y la cuenta a la que pertenece (si falla, se usa /Cards/me).
     const cardsFromAccounts = async (): Promise<Card[]> => {
       const accounts = await request<Account[]>('/Accounts/me', { auth: true });
-      return accounts.flatMap((acc) =>
-        (acc.cards ?? [])
-          .filter((card) => card.isActive !== false)
-          .map((card) => ({
+      return accounts.flatMap((acc): Card[] => {
+        const activeCards = (acc.cards ?? []).filter((card) => card.isActive !== false);
+
+        // Cuentas sin tarjeta (ej: efectivo): se ofrecen igual con id = -accountId,
+        // el mismo criterio que usa fixedExpensesService (cardId > 0 ? cardId : null).
+        if (activeCards.length === 0) {
+          if (acc.typeName === 'Loan') return []; // los créditos se pagan desde su propia pantalla
+          return [
+            {
+              id: -acc.id,
+              alias: acc.name,
+              name: acc.name,
+              accountId: acc.id,
+              bankName: acc.bankName ?? null,
+              typeName: acc.typeName,
+              accountName: acc.name,
+              accountTypeName: acc.typeName,
+              isCreditAccount: acc.isCreditAccount,
+              cardTypeName: null,
+              brandName: null,
+              lastFourDigits: null,
+              isActive: true,
+              availableAmount: acc.isCreditAccount ? acc.availableCredit : acc.balance,
+            },
+          ];
+        }
+
+        return activeCards.map((card) => ({
             id: card.id,
             alias: card.name || `Tarjeta #${card.id}`,
             name: card.name,
@@ -37,8 +61,8 @@ export function useExpenseDependencies() {
             lastFourDigits: card.lastFourDigits ?? null,
             isActive: card.isActive,
             availableAmount: acc.isCreditAccount ? acc.availableCredit : acc.balance,
-          }))
-      );
+          }));
+      });
     };
 
     const cardsFromCardsEndpoint = async (): Promise<Card[]> => {

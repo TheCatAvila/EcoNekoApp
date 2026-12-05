@@ -37,18 +37,20 @@ export type VoiceEndReason =
   | 'gemini_closed'
   | 'gemini_error'
   | 'setup_failed'
+  | 'credits_limit'
+  | 'no_credits'
   | 'error';
 
 export type VoiceServerMessage =
-  | { type: 'ready'; conversationId: number; maxSeconds: number }
+  | { type: 'ready'; conversationId: number; maxSeconds: number; limitedByCredits?: boolean }
   | { type: 'transcript'; role: 'user' | 'assistant'; text: string }
   | { type: 'interrupted' }
   | { type: 'turn_complete' }
   | { type: 'tool'; name: string }
   | { type: 'drafts'; drafts: AiDraft[] }
-  | { type: 'hangup'; reason?: 'time' }
-  | { type: 'ending'; reason: 'time'; secondsLeft: number }
-  | { type: 'error'; message: string }
+  | { type: 'hangup'; reason?: 'time' | 'credits' }
+  | { type: 'ending'; reason: 'time' | 'credits'; secondsLeft: number }
+  | { type: 'error'; message: string; code?: string; resetsAt?: string }
   | { type: 'summary'; conversationId: number | null; reason: VoiceEndReason; drafts: AiDraft[] };
 
 export type VoiceClientMessage = { type: 'end' } | { type: 'audio_end' };
@@ -60,7 +62,14 @@ export function toolStatusLabel(name: string): string {
   if (name.includes('cheque')) return 'Revisando tus cheques…';
   if (name === 'listar_cuentas') return 'Revisando tus cuentas…';
   if (name === 'proximos_pagos') return 'Revisando lo que viene por pagar…';
+  if (name === 'ingresos_fijos') return 'Revisando tus ingresos fijos…';
   if (name === 'ingresos_esperados') return 'Revisando tus ingresos…';
   if (name === 'ver_borradores_pendientes') return 'Revisando tus borradores…';
   return 'Revisando tus números…';
 }
+
+/**
+ * Se emite al terminar una llamada. La llamada se abre fuera del layout con sesión (pantalla completa),
+ * así que el chat de NekoAI se entera por aquí y recarga la lista: la llamada queda como una conversación más.
+ */
+export const VOICE_CALL_ENDED_EVENT = 'econeko:voice-call-ended';

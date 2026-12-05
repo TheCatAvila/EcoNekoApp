@@ -13,7 +13,9 @@ export interface CategorySuggestion {
   suggestedCategoryId: number | null;
   categoryName: string | null;
   categoryIcon: string | null;
-  source: 'UserHistory' | 'KeywordDictionary' | 'None';
+  source: 'UserHistory' | 'MlModel' | 'KeywordDictionary' | 'None';
+  /** Confianza del modelo (0-1); solo viene cuando source = 'MlModel'. */
+  confidence?: number | null;
 }
 
 /** Categorías del usuario (sistema + propias). type: 1 = Ingreso, 2 = Gasto; sin type trae todas. */
