@@ -308,6 +308,7 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
       createdAt: formatMessageTime(new Date()),
       suggestedFollowUps: response.suggestedFollowUps?.length ? response.suggestedFollowUps : undefined,
       drafts: response.drafts?.length ? response.drafts : undefined,
+      cards: response.cards?.length ? response.cards : undefined,
     };
 
     setMessages((prev) => [...prev, assistantMessage]);

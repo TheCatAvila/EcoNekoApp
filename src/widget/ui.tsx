@@ -1,7 +1,7 @@
 // Piezas compartidas de los widgets de Android: colores, íconos y la marca (anillo tricolor de NekoAI).
 // Los widgets los dibuja Android, no React Native: no hay className ni lucide, así que los íconos son SVG
 // con los mismos trazos de lucide y los colores son los de src/components/ui/theme.ts.
-import { FlexWidget, SvgWidget } from 'react-native-android-widget';
+import { FlexWidget, ImageWidget, SvgWidget } from 'react-native-android-widget';
 
 export const W = {
   card: '#171717', // neutral-900, como la tarjeta "Te quedan" del inicio
@@ -47,11 +47,11 @@ export function Icon({ name, color, size, strokeWidth }: { name: IconName; color
   return <SvgWidget svg={iconSvg(name, color, strokeWidth)} style={{ width: size, height: size }} />;
 }
 
-/** El gato de NekoAI con el anillo tricolor de la marca (como NekoAvatar en la app). */
-const AVATAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><defs><linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${W.red500}"/><stop offset="0.5" stop-color="${W.yellow}"/><stop offset="1" stop-color="${W.green}"/></linearGradient></defs><circle cx="20" cy="20" r="20" fill="url(#ring)"/><circle cx="20" cy="20" r="17.5" fill="${W.card}"/><g transform="translate(10 10) scale(0.8333)" fill="none" stroke="${W.amber}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS.cat}</g></svg>`;
+/** La cara de Neko con el anillo tricolor de la marca (como NekoAvatar en la app). PNG con el anillo incluido. */
+const AVATAR_IMAGE = require('../../assets/brand/neko-avatar-ring.png');
 
 export function NekoAvatar({ size }: { size: number }) {
-  return <SvgWidget svg={AVATAR_SVG} style={{ width: size, height: size }} />;
+  return <ImageWidget image={AVATAR_IMAGE} imageWidth={size} imageHeight={size} />;
 }
 
 /** Rayita tricolor de la marca (rojo → amarillo → verde). */

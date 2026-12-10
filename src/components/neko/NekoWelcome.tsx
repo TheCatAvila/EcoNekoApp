@@ -3,7 +3,7 @@ import { CreditCard, FileUp, Receipt, TrendingUp, Wallet } from 'lucide-react-na
 import { useAuth } from '../../context/AuthContext';
 import { useNekoChat } from '../../context/NekoChatContext';
 import { colors } from '../ui/theme';
-import NekoAvatar from './NekoAvatar';
+import { NekoIllustration } from '../brand/Brand';
 import { QUICK_QUESTIONS } from './nekoTips';
 
 const QUICK_PROMPTS = [
@@ -76,8 +76,8 @@ export default function NekoWelcome() {
   return (
     <View className="my-auto gap-6 py-6">
       <View className="items-center gap-2">
-        <View className="mb-3">
-          <NekoAvatar size="lg" />
+        <View className="mb-1">
+          <NekoIllustration name="voz" height={130} />
         </View>
         <Text className="text-center text-2xl font-black text-neutral-900">¿En qué te ayudo hoy{name ? `, ${name}` : ''}?</Text>
         <Text className="max-w-md text-center text-sm text-neutral-500">

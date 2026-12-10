@@ -9,6 +9,7 @@ import {
   Landmark,
   PiggyBank,
   Plus,
+  Send,
   Wallet,
   X,
 } from 'lucide-react-native';
@@ -34,6 +35,7 @@ import AddAccountModal from '../components/cards/AddAccountModal';
 import AddCardModal from '../components/cards/AddCardModal';
 import EditAccountModal from '../components/cards/EditAccountModal';
 import PayCardModal from '../components/guide/PayCardModal';
+import TransferInfoModal from '../components/transfer/TransferInfoModal';
 import {
   ACCOUNT_GROUPS,
   ACCOUNT_TYPE_LABELS,
@@ -49,6 +51,10 @@ import { LoadingView, confirm } from '../components/ui/feedback';
 import { colors } from '../components/ui/theme';
 
 type FilterTab = 'all' | AccountGroupKey;
+
+/** Cuentas que pueden recibir transferencias (las que tienen datos de transferencia). */
+const canReceiveTransfers = (account: Account) =>
+  account.typeName === 'Checking' || account.typeName === 'Prepaid' || account.typeName === 'Savings';
 
 // Qué se está por eliminar (abre el modal de confirmación)
 type DeleteTarget = { kind: 'account'; account: Account } | { kind: 'card'; card: CardItem; account: Account };
@@ -121,6 +127,8 @@ export default function CardsScreen() {
   const [addCardModal, setAddCardModal] = useState<{ open: boolean; accountId?: number }>({ open: false });
   const [payingAccount, setPayingAccount] = useState<Account | null>(null);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  // Datos de transferencia: null = cerrado, 0 = todas las cuentas, id = una cuenta
+  const [transferAccountId, setTransferAccountId] = useState<number | null>(null);
 
   const accountsWithCards = accounts.filter(canHaveCards);
   const liquidAccounts = accounts.filter(isLiquidAccount);
@@ -354,6 +362,12 @@ export default function CardsScreen() {
         }}
       />
 
+      <TransferInfoModal
+        open={transferAccountId !== null}
+        accountId={transferAccountId || null}
+        onClose={() => setTransferAccountId(null)}
+      />
+
       <AddCardModal
         open={addCardModal.open}
         initialAccountId={addCardModal.accountId}
@@ -398,6 +412,12 @@ export default function CardsScreen() {
               onPress={() => setIsAddLoanOpen(true)}
               icon={<HandCoins size={16} color={colors.neutral700} />}
               label="Nuevo crédito"
+            />
+            <ActionButton
+              variant="light"
+              onPress={() => setTransferAccountId(0)}
+              icon={<Send size={16} color={colors.neutral700} />}
+              label="Mis datos de transferencia"
             />
           </>
         }
@@ -541,6 +561,9 @@ export default function CardsScreen() {
                       onUpdate={() => setUpdatingAccount(account)}
                       onDelete={() => askDelete({ kind: 'account', account })}
                       onDeleteCard={(card) => askDelete({ kind: 'card', card, account })}
+                      onTransferInfo={
+                        canReceiveTransfers(account) ? () => setTransferAccountId(account.id) : undefined
+                      }
                     />
                   ))}
                 </View>

@@ -3,7 +3,8 @@ import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { Cat, Inbox, Phone } from 'lucide-react-native';
+import { Inbox, Phone } from 'lucide-react-native';
+import { NekoFace } from '../brand/Brand';
 import { Gradient } from '../ui/Gradient';
 import { brandGradient, colors } from '../ui/theme';
 import { openDraftsInbox, usePendingDraftsCount } from '../ai/DraftsInbox';
@@ -61,8 +62,8 @@ export function CallNekoFab() {
         style={{ elevation: 8 }}
       >
         <Phone size={26} color={colors.white} />
-        <View className="absolute -right-1 -top-1 h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-neutral-900">
-          <Cat size={14} color={colors.white} />
+        <View className="absolute -right-1 -top-1 h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-white">
+          <NekoFace size={24} />
         </View>
       </Pressable>
     </View>
@@ -76,9 +77,7 @@ export function CallNekoCard() {
     <Gradient colors={brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="rounded-3xl p-0.5">
       <View className="rounded-[22px] bg-neutral-900 p-5">
         <View className="flex-row items-center gap-4">
-          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-white/10">
-            <Cat size={30} color={colors.white} strokeWidth={1.5} />
-          </View>
+          <NekoFace size={56} />
           <View className="flex-1">
             <Text className="text-base font-bold text-white">¿Compraste algo?</Text>
             <Text className="text-xs text-neutral-300">

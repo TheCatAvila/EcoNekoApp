@@ -17,6 +17,7 @@ import {
   type StatementSummary,
 } from '../../services/statementsService';
 import { ModalSheet } from '../ui/ModalSheet';
+import { NekoIllustration } from '../brand/Brand';
 import ConfirmDeleteModal from '../ui/ConfirmDeleteModal';
 import { colors } from '../ui/theme';
 import StatementEditorModal from './StatementEditorModal';
@@ -245,8 +246,9 @@ export default function StatementsModal({ account, onClose, onChanged }: Props) 
               </Pressable>
             </View>
           ) : statements.length === 0 ? (
-            <View className="rounded-2xl border border-neutral-100 bg-neutral-50 p-5">
-              <Text className="text-center text-sm text-neutral-500">Aún no has subido estados de cuenta para esta cuenta.</Text>
+            <View className="items-center rounded-2xl border border-neutral-100 bg-neutral-50 p-5">
+              <NekoIllustration name="documentos" height={100} />
+              <Text className="mt-2 text-center text-sm text-neutral-500">Aún no has subido estados de cuenta para esta cuenta.</Text>
             </View>
           ) : (
             <View className="gap-4">

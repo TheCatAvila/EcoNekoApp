@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Cat, FileUp, X } from 'lucide-react-native';
+import { FileUp, X } from 'lucide-react-native';
+import { NekoFace } from '../brand/Brand';
 import { useNekoChat } from '../../context/NekoChatContext';
 import { colors } from '../ui/theme';
 import { PAGE_TIPS } from './nekoTips';
@@ -34,9 +35,7 @@ export default function NekoPageTip({ pathname }: { pathname: string }) {
 
   return (
     <View className="flex-row items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 py-2.5 pl-3 pr-2">
-      <View className="h-8 w-8 items-center justify-center rounded-full bg-neutral-900">
-        <Cat size={16} color={colors.amber400} />
-      </View>
+      <NekoFace size={34} style={{ borderWidth: 1, borderColor: '#fde68a' }} />
       <Text className="flex-1 text-xs text-amber-950">{tip.banner}</Text>
       <Pressable
         onPress={openUpload}

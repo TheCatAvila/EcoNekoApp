@@ -37,6 +37,14 @@ export interface ChatMessage {
   attachments?: MessageAttachment[];
   /** Si el usuario lo envió como nota de voz. */
   voiceNote?: VoiceNoteInfo;
+  /** Tarjetas que NekoAI dejó en pantalla (p. ej. datos de transferencia). Solo traen referencias: los datos se piden aparte. */
+  cards?: AiUiCard[];
+}
+
+/** Tarjeta de interfaz que acompaña una respuesta de NekoAI. Gemini nunca ve su contenido. */
+export interface AiUiCard {
+  kind: 'transferInfo' | string;
+  accountIds: number[];
 }
 
 export interface SendChatMessageResponseDto {
@@ -50,6 +58,7 @@ export interface SendChatMessageResponseDto {
   attachments?: MessageAttachment[];
   /** Solo en notas de voz: lo que se entendió del audio. */
   transcript?: string | null;
+  cards?: AiUiCard[];
 }
 
 export interface ConversationSummary {
@@ -70,6 +79,7 @@ interface StoredMessageDto {
   drafts?: AiDraft[];
   attachments?: MessageAttachment[];
   isVoiceNote?: boolean;
+  cards?: AiUiCard[];
 }
 
 const isSameDay = (a: Date, b: Date) =>
@@ -138,6 +148,7 @@ export async function getConversationMessages(conversationId: number): Promise<C
     drafts: m.drafts?.length ? m.drafts : undefined,
     attachments: m.attachments?.length ? m.attachments : undefined,
     voiceNote: m.isVoiceNote ? { status: 'sent' as const } : undefined,
+    cards: m.cards?.length ? m.cards : undefined,
   }));
 }
 

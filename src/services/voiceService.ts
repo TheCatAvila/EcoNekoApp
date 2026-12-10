@@ -1,6 +1,7 @@
 // src/services/voiceService.ts
 import { API_BASE_URL, getValidAccessToken } from '../lib/apiClient';
 import type { AiDraft } from './aiDraftsService';
+import type { AiUiCard } from './chatService';
 
 /*
  * Llamada de voz con NekoAI (igual que la web): WebSocket a /AiVoice/ws.
@@ -48,10 +49,11 @@ export type VoiceServerMessage =
   | { type: 'turn_complete' }
   | { type: 'tool'; name: string }
   | { type: 'drafts'; drafts: AiDraft[] }
+  | { type: 'cards'; cards: AiUiCard[] }
   | { type: 'hangup'; reason?: 'time' | 'credits' }
   | { type: 'ending'; reason: 'time' | 'credits'; secondsLeft: number }
   | { type: 'error'; message: string; code?: string; resetsAt?: string }
-  | { type: 'summary'; conversationId: number | null; reason: VoiceEndReason; drafts: AiDraft[] };
+  | { type: 'summary'; conversationId: number | null; reason: VoiceEndReason; drafts: AiDraft[]; cards?: AiUiCard[] };
 
 export type VoiceClientMessage = { type: 'end' } | { type: 'audio_end' };
 
@@ -68,6 +70,7 @@ export function toolStatusLabel(name: string): string {
   // v2 (etapa 6)
   if (name === 'cuanto_me_queda') return 'Calculando cuánto te queda…';
   if (name === 'resumen_del_periodo') return 'Revisando cómo te fue…';
+  if (name === 'mis_datos_de_transferencia') return 'Buscando tus datos de transferencia…';
   return 'Revisando tus números…';
 }
 

@@ -245,6 +245,28 @@ tricolor y la rayita de marca.
 - Sin conexión muestra lo último que se supo ("Sin conexión · datos de las 10:24"). Al cerrar sesión deja de mostrar
   montos y ofrece iniciar sesión.
 
+## Logo nuevo, ilustraciones y datos de transferencia (2026-12-10)
+
+Cambia el ícono de la app (`app.json`): **hay que hacer un build nuevo de EAS** para ver el ícono nuevo. Lo demás
+es solo JavaScript. La API tiene que tener los datos de transferencia (`/transfer-info`, cifrado con
+`Encryption__Keys__v1` y la migración que agrega `AccountTransferInfos` y `AiMessages.UiCardsJson`).
+
+| Pieza | Archivos |
+|---|---|
+| Ícono de la app (Neko en la billetera) y adaptive icon de Android sobre blanco | `app.json`, `assets/brand/icon.png`, `assets/brand/adaptive-icon.png` |
+| Logo en login y registro; Neko saludando sobre la tarjeta del login | `components/auth/AuthLayout` (`showHero`), `screens/auth/LoginScreen` |
+| Cara de Neko en vez del gato de lucide: avatar del chat, tip de cada pantalla, botón y tarjeta de llamar, la llamada y su resumen, y el widget NekoAI / Te quedan hoy | `components/brand/Brand.tsx` (`EcoNekoLogo`, `NekoFace`, `NekoIllustration`), `NekoAvatar`, `NekoPageTip`, `CallNeko`, `VoiceCallScreen`, `widget/ui.tsx` (`assets/brand/neko-avatar-ring.png`) |
+| Ilustraciones: bienvenida del chat (escuchando un audio), bandeja sin borradores y fin de llamada con todo revisado (pulgar arriba), estados de cuenta vacíos (leyendo una cartola) | `assets/illustrations/*`, `NekoWelcome`, `DraftsInbox`, `VoiceCallScreen`, `StatementsModal` |
+| Datos de transferencia: "Mis datos de transferencia" en Cuentas y botón ✈ en cada cuenta corriente, vista/prepago o de ahorro. Copiar cada dato, "Copiar todo" y "Compartir" (menú del teléfono) | `components/transfer/TransferInfoModal`, `TransferInfoDetails`, `services/transferInfoService.ts`, `screens/CardsScreen`, `components/cards/AccountCard` (`onTransferInfo`) |
+| NekoAI muestra los datos en pantalla sin que pasen por Gemini: la respuesta trae `cards` (solo ids de cuentas) y la app pide los datos a `/transfer-info` | `components/ai/AiUiCards`, `components/transfer/TransferInfoChatCard`, `chatService` (`AiUiCard`), `NekoChatContext`, `NekoConversation` |
+| En la llamada: evento `cards`; se abre una hoja con los datos (sin cortar) y queda el botón "Ver tus datos de transferencia"; también salen en el resumen | `services/voiceService.ts`, `hooks/useVoiceCall.ts` (`cards`), `screens/VoiceCallScreen.tsx` |
+
+### Para tener en cuenta
+- Las vistas previas de los widgets (`assets/widget/*-preview.png`) todavía muestran el gato anterior; se pueden
+  regenerar con una captura del widget nuevo.
+- El ícono de notificaciones (`assets/notifications/neko-notification.png`) tiene que ser una silueta blanca: no se
+  cambió por el logo a color.
+
 ## Pendiente
 
 - Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing (sus textos nuevos no aplican a la app), las páginas legales
