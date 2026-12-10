@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { AlertCircle, Check, Clock, Copy, FileText } from 'lucide-react-native';
+import { AlertCircle, Check, Clock, Copy, FileText, Mic, RotateCcw } from 'lucide-react-native';
 import { useNekoChat } from '../../context/NekoChatContext';
 import type { ChatMessage } from '../../services/chatService';
 import type { MessageAttachment } from '../../services/documentsService';
+import { formatVoiceDuration } from '../../lib/voice/voiceNote';
 import DraftCard from '../ai/DraftCard';
 import ConfirmAllDrafts from '../ai/ConfirmAllDrafts';
 import FormattedMessage from './FormattedMessage';
@@ -42,7 +43,64 @@ function SentAttachment({ attachment }: { attachment: MessageAttachment }) {
   );
 }
 
+/** Nota de voz enviada: no se guarda el audio, solo lo que NekoAI entendió de ella. */
+function VoiceNoteBubble({ msg }: { msg: ChatMessage }) {
+  const { retryVoiceNote, isLoading } = useNekoChat();
+  const note = msg.voiceNote!;
+
+  return (
+    <View className="max-w-[85%] rounded-3xl bg-neutral-100 px-4 py-2.5">
+      <View className="flex-row items-center gap-2">
+        <View className="h-5 w-5 items-center justify-center rounded-full bg-green-600">
+          <Mic size={12} color={colors.white} />
+        </View>
+        <Text className="text-xs font-semibold text-neutral-500">
+          Nota de voz{note.durationSeconds ? ` · ${formatVoiceDuration(note.durationSeconds)}` : ''}
+        </Text>
+      </View>
+
+      {note.status === 'sending' && (
+        <View className="mt-1 flex-row items-center gap-1.5">
+          <ActivityIndicator size="small" color={colors.neutral400} />
+          <Text className="text-[15px] leading-6 text-neutral-400">Escuchando tu audio…</Text>
+        </View>
+      )}
+
+      {!!msg.content && (
+        <Text selectable className="mt-1 text-[15px] leading-6 text-neutral-900">
+          {msg.content}
+        </Text>
+      )}
+
+      {note.status === 'failed' && (
+        <View className="mt-1 flex-row items-center gap-2">
+          <Text className="text-xs text-red-600">No se pudo enviar.</Text>
+          <Pressable
+            onPress={() => retryVoiceNote(msg.id)}
+            disabled={isLoading}
+            hitSlop={6}
+            accessibilityLabel="Reintentar nota de voz"
+            className={`flex-row items-center gap-1 ${isLoading ? 'opacity-50' : ''}`}
+          >
+            <RotateCcw size={12} color={colors.red600} />
+            <Text className="text-xs font-semibold text-red-600 underline">Reintentar</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
 function UserMessage({ msg }: { msg: ChatMessage }) {
+  if (msg.voiceNote) {
+    return (
+      <View className="items-end gap-1.5">
+        <VoiceNoteBubble msg={msg} />
+        <Text className="px-2 text-[11px] text-neutral-400">{msg.createdAt}</Text>
+      </View>
+    );
+  }
+
   return (
     <View className="items-end gap-1.5">
       {msg.attachments && msg.attachments.length > 0 && (

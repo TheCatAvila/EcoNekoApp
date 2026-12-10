@@ -218,6 +218,11 @@ interface RequestOptions {
   auth?: boolean;
   /** Para subir archivos (multipart). Si se pasa, se ignora `body`. */
   formData?: FormData;
+  /**
+   * Cuerpo binario ya armado (ej: multipart de una nota de voz, que no es un archivo con uri).
+   * Si se pasa, se ignoran `body` y `formData`.
+   */
+  rawBody?: { data: ArrayBuffer; contentType: string };
   /** Interno: la petición ya se repitió tras renovar la sesión. */
   retried?: boolean;
 }
@@ -250,12 +255,13 @@ export async function request<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { method = 'GET', body, auth = false, formData, retried = false } = options;
+  const { method = 'GET', body, auth = false, formData, rawBody, retried = false } = options;
   const headers = await getAuthHeaders();
-  if (!formData) headers['Content-Type'] = 'application/json';
+  if (rawBody) headers['Content-Type'] = rawBody.contentType;
+  else if (!formData) headers['Content-Type'] = 'application/json';
 
   const controller = new AbortController();
-  const timeoutMs = formData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+  const timeoutMs = formData || rawBody ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
@@ -263,7 +269,7 @@ export async function request<T>(
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: formData ?? (body === undefined ? undefined : JSON.stringify(body)),
+      body: rawBody ? rawBody.data : formData ?? (body === undefined ? undefined : JSON.stringify(body)),
       credentials: 'include',
       signal: controller.signal,
     });
@@ -289,7 +295,7 @@ export async function request<T>(
   notifyCreditsIfNeeded(path, method, response.status);
 
   if (!response.ok || payload?.success === false) {
-    if (response.status === 401 && (auth || formData)) {
+    if (response.status === 401 && (auth || formData || rawBody)) {
       // El JWT venció (ej: el teléfono estuvo dormido): se renueva y se repite la petición una vez
       if (!retried) {
         const result = await refreshSession();

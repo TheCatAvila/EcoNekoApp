@@ -17,8 +17,10 @@ import {
   getConversationMessages,
   getConversations,
   sendChatMessageApi,
+  sendVoiceNoteApi,
   type ChatMessage,
   type ConversationSummary,
+  type SendChatMessageResponseDto,
 } from '../services/chatService';
 import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
 import { isCreditsExhausted, type PickedFile } from '../lib/apiClient';
@@ -77,6 +79,10 @@ interface NekoChatContextValue {
   resetChat: () => void;
   deleteConversation: (id: number) => Promise<void>;
   send: (text?: string) => Promise<void>;
+  /** Envía una nota de voz ya convertida a WAV (la transcripción aparece en la burbuja del usuario). */
+  sendVoiceNote: (audio: Uint8Array, durationSeconds: number) => Promise<void>;
+  /** Vuelve a enviar una nota de voz que falló (el audio se guarda en memoria solo hasta enviarse). */
+  retryVoiceNote: (messageId: string) => void;
 
   // Borradores dentro de los mensajes
   updateDraft: (updated: AiDraft) => void;
@@ -107,6 +113,19 @@ interface NekoChatContextValue {
 
 const NekoChatContext = createContext<NekoChatContextValue | null>(null);
 
+/** Mensaje de NekoAI cuando el envío falla. */
+const buildErrorMessage = (err: unknown): ChatMessage => ({
+  id: `err-${Date.now()}`,
+  role: 'assistant',
+  content: isCreditsExhausted(err)
+    ? // Sin créditos: el mensaje de la API ya dice cuándo se recargan (la barra muestra "Mejorar plan")
+      err.message
+    : err instanceof Error && err.message
+      ? `No pude procesar tu consulta en este momento: ${err.message}`
+      : 'No pude conectarme con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+  createdAt: formatMessageTime(new Date()),
+});
+
 export function NekoChatProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<number | null>(null);
@@ -125,6 +144,8 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
   const userChoseRef = useRef(false);
   const attachmentsRef = useRef<PendingAttachment[]>([]);
   attachmentsRef.current = attachments;
+  /** Audio de las notas de voz que fallaron, para reintentar sin volver a grabar (solo en memoria). */
+  const failedVoiceNotesRef = useRef(new Map<string, { audio: Uint8Array; durationSeconds: number }>());
 
   const readyAttachments = useMemo(
     () => attachments.filter((a) => a.status === 'ready' && a.documentId),
@@ -278,6 +299,36 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
 
   // ------------------------------------------------------------------ envío
 
+  /** Agrega la respuesta de NekoAI y deja la conversación primera en la lista. */
+  const applyReply = useCallback((response: SendChatMessageResponseDto) => {
+    const assistantMessage: ChatMessage = {
+      id: `srv-${response.messageId}`,
+      role: 'assistant',
+      content: response.reply,
+      createdAt: formatMessageTime(new Date()),
+      suggestedFollowUps: response.suggestedFollowUps?.length ? response.suggestedFollowUps : undefined,
+      drafts: response.drafts?.length ? response.drafts : undefined,
+    };
+
+    setMessages((prev) => [...prev, assistantMessage]);
+    // Borradores nuevos: el aviso de la bandeja se actualiza
+    if (response.drafts?.length) notifyDraftsChanged();
+    setConversationId(response.conversationId);
+
+    // La conversación queda primera en la lista (nueva o continuada)
+    setConversations((prev) => [
+      {
+        id: response.conversationId,
+        title: response.conversationTitle,
+        createdAt: prev.find((c) => c.id === response.conversationId)?.createdAt ?? new Date().toISOString(),
+        lastMessageAt: new Date().toISOString(),
+        messageCount: (prev.find((c) => c.id === response.conversationId)?.messageCount ?? 0) + 2,
+        lastMessagePreview: response.reply.replace(/\*\*/g, '').slice(0, 90),
+      },
+      ...prev.filter((c) => c.id !== response.conversationId),
+    ]);
+  }, []);
+
   const send = useCallback(
     async (textToSend?: string) => {
       const query = (textToSend ?? input).trim();
@@ -327,45 +378,9 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
           notifyDocumentsChanged();
         }
 
-        const assistantMessage: ChatMessage = {
-          id: `srv-${response.messageId}`,
-          role: 'assistant',
-          content: response.reply,
-          createdAt: formatMessageTime(new Date()),
-          suggestedFollowUps: response.suggestedFollowUps?.length ? response.suggestedFollowUps : undefined,
-          drafts: response.drafts?.length ? response.drafts : undefined,
-        };
-
-        setMessages((prev) => [...prev, assistantMessage]);
-        // Borradores nuevos: el aviso de la bandeja se actualiza
-        if (response.drafts?.length) notifyDraftsChanged();
-        setConversationId(response.conversationId);
-
-        // La conversación queda primera en la lista (nueva o continuada)
-        setConversations((prev) => [
-          {
-            id: response.conversationId,
-            title: response.conversationTitle,
-            createdAt: prev.find((c) => c.id === response.conversationId)?.createdAt ?? new Date().toISOString(),
-            lastMessageAt: new Date().toISOString(),
-            messageCount: (prev.find((c) => c.id === response.conversationId)?.messageCount ?? 0) + 2,
-            lastMessagePreview: response.reply.replace(/\*\*/g, '').slice(0, 90),
-          },
-          ...prev.filter((c) => c.id !== response.conversationId),
-        ]);
+        applyReply(response);
       } catch (err) {
-        const errorMessage: ChatMessage = {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          content: isCreditsExhausted(err)
-            ? // Sin créditos: el mensaje de la API ya dice cuándo se recargan (la barra muestra "Mejorar plan")
-              err.message
-            : err instanceof Error && err.message
-              ? `No pude procesar tu consulta en este momento: ${err.message}`
-              : 'No pude conectarme con el servidor. Revisa tu conexión e inténtalo de nuevo.',
-          createdAt: formatMessageTime(new Date()),
-        };
-        setMessages((prev) => [...prev, errorMessage]);
+        setMessages((prev) => [...prev, buildErrorMessage(err)]);
         // Los documentos no alcanzaron a enviarse: vuelven al cuadro de texto para reintentar
         if (sentAttachments.length) setAttachments((prev) => [...sentAttachments, ...prev]);
       } finally {
@@ -373,7 +388,79 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
         setSendingDocuments(false);
       }
     },
-    [input, isLoading, conversationId],
+    [input, isLoading, conversationId, applyReply],
+  );
+
+  // ------------------------------------------------------------------ notas de voz
+
+  const sendVoiceNote = useCallback(
+    async (audio: Uint8Array, durationSeconds: number) => {
+      if (isLoading) return;
+
+      userChoseRef.current = true;
+      const localId = `voice-${Date.now()}`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: localId,
+          role: 'user',
+          content: '',
+          createdAt: formatMessageTime(new Date()),
+          voiceNote: { durationSeconds, status: 'sending' },
+        },
+      ]);
+      setIsLoading(true);
+
+      try {
+        const response = await sendVoiceNoteApi(audio, conversationId, durationSeconds);
+
+        // La burbuja muestra lo que se entendió del audio
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === localId
+              ? {
+                  ...m,
+                  id: response.userMessageId ? `srv-${response.userMessageId}` : m.id,
+                  content: response.transcript ?? '',
+                  voiceNote: { durationSeconds, status: 'sent' },
+                }
+              : m,
+          ),
+        );
+        applyReply(response);
+      } catch (err) {
+        // Se guarda el audio para reintentar sin volver a grabar
+        failedVoiceNotesRef.current.set(localId, { audio, durationSeconds });
+        const errorMessage = buildErrorMessage(err);
+        setMessages((prev) => [
+          ...prev.map((m) =>
+            m.id === localId
+              ? { ...m, voiceNote: { durationSeconds, status: 'failed' as const, errorMessageId: errorMessage.id } }
+              : m,
+          ),
+          errorMessage,
+        ]);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [isLoading, conversationId, applyReply],
+  );
+
+  const retryVoiceNote = useCallback(
+    (messageId: string) => {
+      const failed = failedVoiceNotesRef.current.get(messageId);
+      if (!failed || isLoading) return;
+      failedVoiceNotesRef.current.delete(messageId);
+
+      // Se quitan la burbuja que falló y su mensaje de error; el reintento agrega las nuevas
+      setMessages((prev) => {
+        const errorId = prev.find((m) => m.id === messageId)?.voiceNote?.errorMessageId;
+        return prev.filter((m) => m.id !== messageId && m.id !== errorId);
+      });
+      void sendVoiceNote(failed.audio, failed.durationSeconds);
+    },
+    [isLoading, sendVoiceNote],
   );
 
   // ------------------------------------------------------------------ borradores
@@ -450,6 +537,8 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
     resetChat,
     deleteConversation,
     send,
+    sendVoiceNote,
+    retryVoiceNote,
     updateDraft,
     replaceDraft,
     attachments,

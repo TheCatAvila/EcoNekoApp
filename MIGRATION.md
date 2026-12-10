@@ -10,6 +10,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-11-29 | EcoNekoWeb con NekoAI por voz (etapa 6) | **Fase 1:** llamada de voz con NekoAI (Gemini Live vía la API), widget de Android, atajo del ícono, botón flotante de llamada y tarjeta en el inicio, bandeja de borradores básica (confirmar / descartar) |
 | 2026-12-05 | `b07bb2b` — MVP | **Fase 2b:** Egresos rediseñados (por categoría, movimientos por día, cuotas y suscripciones, editar/eliminar movimientos, detectar suscripciones), Ingresos al día (cambios de monto programados, editar ingresos), Inicio con gráficos |
 | 2026-12-04 | `b07bb2b` (Update: cuadrador y suscripciones) — MVP | **Fase 2a:** capa compartida al día (servicios, tipos, lib, hooks), NekoAI con conversaciones del servidor e historial, documentos adjuntos, borradores con todos sus editores y "Confirmar todo", bandeja con documentos que esperan respuesta, créditos de NekoAI (barra y límites en la llamada), consentimiento en el registro |
+| 2026-12-10 | `9d142ac` (Update: liquidez extendida) + notas de voz (aún sin commit en el repo web al momento de migrar) | **Fase 3:** EcoNeko v2 (el saldo del banco manda: guía de gasto, "Actualizar saldo", "Ya pagué", compromisos, cierre de período y revisión semanal, ahorro, ingresos principal/variable) y notas de voz en el chat |
 
 ## Equivalencias principales
 
@@ -168,9 +169,39 @@ valida la API: no hay cambios en la API para esto. Sin `EXPO_PUBLIC_GOOGLE_WEB_C
   y tolera los nombres antiguos; si `npm install` trae otra versión mayor, revisar ese archivo.
 - `lib/reportSchedule.ts`: `todayInChile` ya no depende del formato de "en-CA" (se arma con `formatToParts`).
 
+## Fase 3 (2026-12-10): EcoNeko v2 y notas de voz
+
+Solo JavaScript (las notas de voz reutilizan `react-native-audio-api`, que ya venía por la llamada):
+**no hace falta un build nuevo de EAS**. La API tiene que tener las etapas v2 (`/Dashboard/guide`,
+`/Dashboard/period-summary`, `/commitments`, `/habit/*`, snapshots y "Ya pagué" en `/Accounts`) y los cambios de
+notas de voz (`POST /AiChat/ask-audio`, migración `NotasDeVoz`, `CAMBIOS_AUDIO.md`).
+
+| Pieza | Archivos |
+|---|---|
+| Inicio: "Te quedan" y cuánto gastar al día, con "¿Por qué este número?"; primeros pasos; tips de NekoAI; resumen del período (ganaste, gastaste y en qué) | `components/guide/SpendingGuideHome`, `PeriodSummaryCard`, `components/habit/OnboardingCard`, `NekoTipsPanel`, `services/guideService.ts`, `habitService.ts` |
+| Cuentas: "Actualizar saldo" (escribirlo o subir la cartola), "Ya pagué", frescura del saldo, monto a pagar, compras sin facturar y cuotas del próximo estado; cuentas de ahorro | `components/guide/UpdateBalanceModal`, `PayCardModal`, `FreshnessBadge`, `components/cards/*`, `habit/BankGuideModal` |
+| Compromisos (reemplaza a Cheques en la barra; Cheques sigue en `/cheques`) | `screens/CommitmentsScreen.tsx` (`/compromisos`), `components/commitments/*`, `services/commitmentsService.ts` |
+| Cierre de período y revisión semanal | `screens/PeriodCloseScreen.tsx` (`/cierre`), `WeeklyReviewScreen.tsx` (`/revision`) |
+| Egresos solo Categorías / Movimientos (`?vista=fijos` redirige); cuotas y suscripciones viven en Compromisos | `screens/ExpensesScreen.tsx`, `AddExpenseModal` |
+| Ingresos principal o variable | `screens/IncomesScreen.tsx` |
+| Borradores nuevos (`balanceSnapshot`, `commitmentPaid`), cartolas con transferencias propias y confirmar ingreso, borrador incompleto cuando falta la cuenta | `components/ai/draftDisplay.ts`, `DocumentDraftEditor`, `DraftEditorModal` |
+| Notas de voz: el botón de enviar es un micrófono con el cuadro vacío; barra de grabación (descartar, tiempo, nivel, máx. 30 s); burbuja con lo que se entendió y "Reintentar" | `hooks/useVoiceNoteRecorder.ts`, `lib/voice/voiceNote.ts`, `components/neko/NekoComposer`, `NekoConversation`, `NekoChatContext.sendVoiceNote` |
+
+Se quitaron (ya no existen en la web): el cuadrador (`ReconcileModal`, `reconciliationService`), gastos fijos
+(`FixedExpensesView`, `fixedExpensesService`, `useFixedExpenses`, `expenseCalculations`) y el inicio antiguo
+(`DashboardHome`).
+
+### Notas de voz en el teléfono
+- Se graba con el mismo micrófono de la llamada (`MicrophoneStream`): ya entrega PCM 16 kHz mono, así que solo se le
+  pone la cabecera WAV. 30 s pesan ~0,96 MB (la API acepta hasta 1,5 MB).
+- El envío es un multipart armado a mano (`buildMultipartBody` + `request(..., { rawBody })`): el `FormData` de RN solo
+  acepta archivos por uri y así no hay que escribir el audio en el teléfono. El audio no se guarda en ninguna parte.
+- `lib/voice/audio.ts` se carga recién al tocar el micrófono: en Expo Go el chat funciona y la nota de voz avisa que
+  necesita la app instalada.
+
 ## Pendiente
 
-- Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing, las páginas legales
+- Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing (sus textos nuevos no aplican a la app), las páginas legales
   (se abren en econeko.cl) y la vuelta de Mercado Pago (`/planes/retorno`), que en la app no existe.
 - Opcional en la web: mostrar en Planes que un plan pagado con Google Play se administra en la app
   (hoy la API ya responde 409 con ese mensaje si se intenta cambiar o cancelar desde la web).

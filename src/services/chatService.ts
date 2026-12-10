@@ -1,11 +1,12 @@
-import { request, requestForm } from '../lib/apiClient';
+import { request } from '../lib/apiClient';
+import { buildMultipartBody } from '../lib/voice/voiceNote';
 import type { AiDraft } from './aiDraftsService';
 import type { MessageAttachment } from './documentsService';
 
 /*
  * NekoAI (etapa 1): las conversaciones se guardan en el servidor.
  *   POST   /AiChat/ask                          { message, conversationId?, attachmentIds? }
- *   POST   /AiChat/ask-audio                    multipart: audio (WAV), conversationId?, durationSeconds?
+ *   POST   /AiChat/ask-audio                    multipart: audio (WAV 16 kHz), conversationId?, durationSeconds?
  *   GET    /AiChat/conversations                mis conversaciones (más recientes primero)
  *   GET    /AiChat/conversations/{id}/messages  mensajes en orden cronológico
  *   DELETE /AiChat/conversations/{id}
@@ -100,13 +101,24 @@ export const sendChatMessageApi = (message: string, conversationId: number | nul
   });
 
 /** Nota de voz (WAV de hasta 30 s): el backend la transcribe y NekoAI responde igual que a un mensaje. */
-export function sendVoiceNoteApi(audio: Blob, conversationId: number | null, durationSeconds: number) {
-  const form = new FormData();
-  form.append('audio', audio, 'nota-de-voz.wav');
-  if (conversationId) form.append('conversationId', String(conversationId));
-  // Entero: el binding de formularios de .NET depende de la cultura del servidor para los decimales
-  form.append('durationSeconds', String(Math.ceil(durationSeconds)));
-  return requestForm<SendChatMessageResponseDto>('/AiChat/ask-audio', form);
+export function sendVoiceNoteApi(wav: Uint8Array, conversationId: number | null, durationSeconds: number) {
+  const fields: Record<string, string> = {
+    // Entero: el binding de formularios de .NET depende de la cultura del servidor para los decimales
+    durationSeconds: String(Math.ceil(durationSeconds)),
+  };
+  if (conversationId) fields.conversationId = String(conversationId);
+
+  const { body, contentType } = buildMultipartBody(fields, {
+    field: 'audio',
+    fileName: 'nota-de-voz.wav',
+    contentType: 'audio/wav',
+    data: wav,
+  });
+  return request<SendChatMessageResponseDto>('/AiChat/ask-audio', {
+    method: 'POST',
+    auth: true,
+    rawBody: { data: body, contentType },
+  });
 }
 
 export const getConversations = async (): Promise<ConversationSummary[]> =>
