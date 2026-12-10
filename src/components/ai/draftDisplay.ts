@@ -6,6 +6,7 @@ import {
   Banknote,
   CalendarClock,
   CalendarPlus,
+  CheckCircle2,
   CheckSquare,
   CreditCard,
   FileSpreadsheet,
@@ -15,7 +16,7 @@ import {
   Layers,
   PenLine,
   Repeat,
-  Scale,
+  RefreshCw,
   ShoppingBag,
   Trash,
   TrendingUp,
@@ -25,6 +26,7 @@ import { parseLocalDate } from '../../lib/dates';
 import { colors } from '../ui/theme';
 import {
   ACCOUNT_TYPE_LABELS,
+  COMMITMENT_KIND_LABELS,
   LOAN_TYPE_LABELS,
   chequeStatusChangeText,
   frequencyText,
@@ -58,7 +60,8 @@ export const TYPE_STYLES: Record<AiDraftType, { Icon: IconComponent; box: string
   expectedIncome: { Icon: CalendarPlus, box: 'bg-green-100', color: colors.green700 },
   recurringIncomeChange: { Icon: PenLine, box: 'bg-green-100', color: colors.green700 },
   entityDelete: { Icon: Trash, box: 'bg-red-100', color: colors.red600 },
-  balanceAdjustment: { Icon: Scale, box: 'bg-indigo-100', color: colors.indigo700 },
+  balanceSnapshot: { Icon: RefreshCw, box: 'bg-green-100', color: colors.green700 },
+  commitmentPaid: { Icon: CheckCircle2, box: 'bg-green-100', color: colors.green700 },
 };
 
 /** "Smart Fit, Netflix (se crean al confirmar)": las suscripciones marcadas de un documento. */
@@ -70,6 +73,9 @@ function subscriptionsRow(detected?: { include: boolean; name: string }[] | null
 const formatDate = (iso: string) =>
   parseLocalDate(iso.slice(0, 10)).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
 
+/** Gasto o ingreso de una nota de voz que no dijo la cuenta: se elige en el editor. */
+const MISSING_ACCOUNT = 'Falta elegirla';
+
 /** Filas "etiqueta: valor" según el tipo de borrador. */
 export function detailRows(draft: AiDraft): { label: string; value: string }[] {
   switch (draft.type) {
@@ -77,7 +83,14 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
       const p = draft.payload;
       return [
         { label: 'Descripción', value: p.description },
-        { label: 'Cuenta', value: p.cardName && p.cardName !== p.accountName ? `${p.accountName} · ${p.cardName}` : p.accountName },
+        {
+          label: 'Cuenta',
+          value: !p.accountId
+            ? MISSING_ACCOUNT
+            : p.cardName && p.cardName !== p.accountName
+              ? `${p.accountName} · ${p.cardName}`
+              : p.accountName,
+        },
         { label: 'Categoría', value: p.categoryName ?? 'Sin categoría' },
         ...(p.installments > 1
           ? [{ label: 'Cuotas', value: `${p.installments} de ${formatCLP(Math.round(p.amount / p.installments))}` }]
@@ -89,7 +102,7 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
       const p = draft.payload;
       return [
         { label: 'Descripción', value: p.description },
-        { label: 'Cuenta', value: p.accountName },
+        { label: 'Cuenta', value: p.accountId ? p.accountName : MISSING_ACCOUNT },
         { label: 'Categoría', value: p.categoryName ?? 'Sin categoría' },
         { label: 'Fecha', value: formatDate(p.date) },
       ];
@@ -140,6 +153,17 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
             (matched ? ` · ${matched} ya registrados` : ''),
         },
         { label: 'Vence', value: formatDate(p.dueDate) },
+        ...(p.minimumDue ? [{ label: 'Pago mínimo', value: `${formatCLP(p.minimumDue)} (pagar solo eso cobra intereses)` }] : []),
+        ...(p.futureInstallments && p.futureInstallments.length > 0
+          ? [
+              {
+                label: 'Cuotas próximos meses',
+                value: `${formatCLP(p.futureInstallments.reduce((s, i) => s + i.amount, 0))} en ${p.futureInstallments.length} ${
+                  p.futureInstallments.length === 1 ? 'mes' : 'meses'
+                }`,
+              },
+            ]
+          : []),
         ...subscriptionsRow(p.detectedSubscriptions),
         ...(p.sourceFileName ? [{ label: 'Archivo', value: p.sourceFileName }] : []),
       ];
@@ -148,7 +172,10 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
       const p = draft.payload;
       const included = p.items.filter((i) => i.include);
       const out = included.filter((i) => i.kind === 'expense' || i.kind === 'cardPayment').reduce((s, i) => s + i.amount, 0);
-      const inc = included.filter((i) => i.kind === 'income' || i.kind === 'refund').reduce((s, i) => s + i.amount, 0);
+      const inc = included
+        .filter((i) => i.kind === 'income' || i.kind === 'refund' || i.kind === 'confirmIncome')
+        .reduce((s, i) => s + i.amount, 0);
+      const own = included.filter((i) => i.kind === 'ownTransfer').length;
       return [
         {
           label: 'Cuenta',
@@ -157,8 +184,14 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
         { label: 'Movimientos', value: `${included.length} de ${p.items.length} marcados` },
         { label: 'Cargos', value: formatCLP(out) },
         { label: 'Abonos', value: formatCLP(inc) },
+        ...(own > 0 ? [{ label: 'Entre tus cuentas', value: `${own} traspaso${own === 1 ? '' : 's'} (no son gasto ni ingreso)` }] : []),
         ...(p.closingBalance != null
-          ? [{ label: 'Saldo final', value: `${formatCLP(p.closingBalance)}${p.setBalanceToClosing ? ' (se ajusta)' : ''}` }]
+          ? [
+              {
+                label: 'Saldo final',
+                value: `${formatCLP(p.closingBalance)}${p.setBalanceToClosing ? ' (la cuenta queda al día con este saldo)' : ''}`,
+              },
+            ]
           : []),
         ...subscriptionsRow(p.detectedSubscriptions),
         ...(p.sourceFileName ? [{ label: 'Archivo', value: p.sourceFileName }] : []),
@@ -195,10 +228,10 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
     case 'subscription': {
       const p = draft.payload;
       return [
-        { label: 'Servicio', value: p.name },
+        { label: COMMITMENT_KIND_LABELS[p.kind ?? 1] ?? 'Compromiso', value: p.name },
         { label: 'Frecuencia', value: frequencyText(p.frequency, p.interval) },
-        { label: 'Se cobra en', value: p.cardName && p.cardName !== p.accountName ? `${p.accountName} · ${p.cardName}` : p.accountName },
-        { label: 'Primer cobro', value: formatDate(p.firstBillingDate) },
+        { label: 'Se paga con', value: p.cardName && p.cardName !== p.accountName ? `${p.accountName} · ${p.cardName}` : p.accountName },
+        { label: p.frequency === 4 ? 'Fecha' : 'Próximo pago', value: formatDate(p.firstBillingDate) },
         { label: 'Categoría', value: p.categoryName ?? 'Sin categoría' },
         ...(p.detectedReason ? [{ label: 'Detectada', value: p.detectedReason }] : []),
       ];
@@ -257,13 +290,31 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
         ...(p.note ? [{ label: 'Además', value: p.note }] : []),
       ];
     }
-    case 'balanceAdjustment': {
+    case 'commitmentPaid': {
       const p = draft.payload;
       return [
+        { label: p.kindLabel || 'Compromiso', value: p.name },
+        { label: 'Monto', value: formatCLP(p.amount) },
+        { label: 'Pagado el', value: formatDate(p.paidOn) },
+        ...(p.sourceAccountName ? [{ label: 'Desde', value: p.sourceAccountName }] : []),
+        ...(p.isCardCharged ? [{ label: 'Nota', value: 'Se cobra en tu tarjeta: solo confirma que el cargo apareció' }] : []),
+      ];
+    }
+    case 'balanceSnapshot': {
+      const p = draft.payload;
+      const label = p.accountKind === 'credit' ? 'Cupo usado' : 'Saldo';
+      return [
         { label: 'Cuenta', value: p.accountName },
-        p.isBaseline
-          ? { label: p.balanceLabel, value: `${formatCLP(p.currentBalance)} (queda como punto de partida)` }
-          : { label: p.balanceLabel, value: `${formatCLP(p.currentBalance)} → ${formatCLP(p.newBalance)}` },
+        { label, value: `${formatCLP(p.currentBalance)} → ${formatCLP(p.balance)}` },
+        ...(p.creditLimit ? [{ label: 'Cupo total', value: formatCLP(p.creditLimit) }] : []),
+        ...(p.amountDue != null
+          ? [{ label: 'A pagar', value: formatCLP(p.amountDue) + (p.dueDate ? ` · vence el ${formatDate(p.dueDate)}` : '') }]
+          : p.accountKind === 'credit'
+            ? [{ label: 'A pagar', value: 'Se mantiene el de tu último estado de cuenta' }]
+            : []),
+        ...(p.minimumDue ? [{ label: 'Pago mínimo', value: formatCLP(p.minimumDue) }] : []),
+        ...(p.sourceFileName ? [{ label: 'Archivo', value: p.sourceFileName }] : []),
+        ...(p.fromChat ? [{ label: 'Origen', value: 'Lo que le dijiste a NekoAI' }] : []),
       ];
     }
     case 'entityDelete': {
@@ -354,8 +405,10 @@ export function headline(draft: AiDraft): string {
       return `-${formatCLP(draft.payload.amount)}`;
     case 'entityDelete':
       return draft.payload.name;
-    case 'balanceAdjustment':
-      return draft.payload.isBaseline ? formatCLP(draft.payload.currentBalance) : formatCLP(draft.payload.newBalance);
+    case 'balanceSnapshot':
+      return formatCLP(draft.payload.balance);
+    case 'commitmentPaid':
+      return formatCLP(draft.payload.amount);
     case 'chequeStatus':
       return `N° ${draft.payload.number} · ${formatCLP(draft.payload.amount)}`;
     case 'recurringIncome':
@@ -373,7 +426,10 @@ export function headline(draft: AiDraft): string {
 
 /** Faltan datos para confirmar sin abrir el editor (ej: cupo o banco de la tarjeta nueva). */
 export function missingData(draft: AiDraft): string | null {
-  if (draft.type === 'subscription' && !draft.payload.categoryId) return 'Elige la categoría de la suscripción antes de confirmar.';
+  // Notas de voz: si no dijo con qué pagó (o dónde le llegó), el borrador viene sin cuenta
+  if (draft.type === 'expense' && !draft.payload.accountId) return 'Falta elegir con qué cuenta o tarjeta pagaste.';
+  if (draft.type === 'income' && !draft.payload.accountId) return 'Falta elegir en qué cuenta te llegó.';
+  if (draft.type === 'subscription' && !draft.payload.categoryId) return 'Elige la categoría del compromiso antes de confirmar.';
   if (draft.type === 'cheques' && draft.payload.items.some((c) => c.include && c.counterpartName === 'Sin indicar'))
     return 'Completa a nombre de quién están los cheques antes de confirmar.';
   if (!isDocumentDraft(draft)) return null;

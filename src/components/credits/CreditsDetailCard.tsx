@@ -1,12 +1,12 @@
 import { Text, View } from 'react-native';
-import { FileText, MessageCircle, Phone } from 'lucide-react-native';
+import { FileText, MessageCircle, Mic, Phone } from 'lucide-react-native';
 import { useCredits } from '../../context/CreditsContext';
 import { CREDIT_ACTION_LABELS, actionsFor, formatCredits, getPlan, type CreditAction } from '../../config/plans';
 import { colors } from '../ui/theme';
 import { CreditsMeter, resetsInLabel, usedPercent } from './CreditsBar';
 
-const ACTIONS: CreditAction[] = ['ChatMessage', 'DocumentRead', 'VoiceMinute'];
-const ACTION_ICONS = { ChatMessage: MessageCircle, DocumentRead: FileText, VoiceMinute: Phone } as const;
+const ACTIONS: CreditAction[] = ['ChatMessage', 'AudioMessage', 'DocumentRead', 'VoiceMinute'];
+const ACTION_ICONS = { ChatMessage: MessageCircle, AudioMessage: Mic, DocumentRead: FileText, VoiceMinute: Phone } as const;
 
 /** Créditos de NekoAI de hoy en detalle (variante "detail" de CreditsBar en la web, en la pantalla de planes). */
 export default function CreditsDetailCard() {

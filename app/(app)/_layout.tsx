@@ -2,7 +2,7 @@
 // La barra de pestañas es el navbar común (igual que AppLayout en la web).
 import { View } from 'react-native';
 import { Redirect, Tabs, usePathname } from 'expo-router';
-import { CreditCard, FileText, LayoutDashboard, Receipt, Sparkles, TrendingUp } from 'lucide-react-native';
+import { CalendarClock, CreditCard, LayoutDashboard, Receipt, Sparkles, TrendingUp } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { Screen } from '../../src/components/ui/Screen';
 import { LoadingView } from '../../src/components/ui/feedback';
@@ -77,11 +77,12 @@ export default function AppLayout() {
                   tabBarIcon: ({ color, size }) => <CreditCard color={color} size={size} />,
                 }}
               />
+              {/* v2 (etapa 3): Compromisos reúne suscripciones, cuentas, arriendo, cuotas y cheques */}
               <Tabs.Screen
-                name="cheques"
+                name="compromisos"
                 options={{
-                  title: 'Cheques',
-                  tabBarIcon: ({ color, size }) => <FileText color={color} size={size} />,
+                  title: 'Compromisos',
+                  tabBarIcon: ({ color, size }) => <CalendarClock color={color} size={size} />,
                 }}
               />
               <Tabs.Screen
@@ -95,6 +96,10 @@ export default function AppLayout() {
               <Tabs.Screen name="planes" options={{ href: null, title: 'Planes' }} />
               <Tabs.Screen name="reportes" options={{ href: null, title: 'Reportes' }} />
               <Tabs.Screen name="cuenta" options={{ href: null, title: 'Mi cuenta' }} />
+              {/* Fuera de la barra: Cheques (desde Compromisos), cierre del periodo y revisión semanal (desde Inicio) */}
+              <Tabs.Screen name="cheques" options={{ href: null, title: 'Cheques' }} />
+              <Tabs.Screen name="cierre" options={{ href: null, title: 'Cierre del periodo' }} />
+              <Tabs.Screen name="revision" options={{ href: null, title: 'Revisión semanal' }} />
             </Tabs>
             {pathname !== '/asistente' && <CallNekoFab />}
             <DraftsInbox />

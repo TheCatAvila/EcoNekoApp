@@ -65,6 +65,9 @@ export function toolStatusLabel(name: string): string {
   if (name === 'ingresos_fijos') return 'Revisando tus ingresos fijos…';
   if (name === 'ingresos_esperados') return 'Revisando tus ingresos…';
   if (name === 'ver_borradores_pendientes') return 'Revisando tus borradores…';
+  // v2 (etapa 6)
+  if (name === 'cuanto_me_queda') return 'Calculando cuánto te queda…';
+  if (name === 'resumen_del_periodo') return 'Revisando cómo te fue…';
   return 'Revisando tus números…';
 }
 

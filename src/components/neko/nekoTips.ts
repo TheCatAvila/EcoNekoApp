@@ -28,7 +28,7 @@ export const PAGE_TIPS: Record<string, PageTips> = {
     banner: 'Sube tu estado de cuenta o cartola y NekoAI registra los movimientos por ti.',
     bubbles: [
       '¿Quieres saber cuánto puedes gastar hoy? Pregúntame.',
-      'Si me pasas la cartola del banco, cuadro tus movimientos del mes.',
+      'Si me pasas la cartola del banco, te muestro en qué se fue tu plata este mes.',
       GENERIC.bubbles[1],
     ],
     prompts: ['¿Cómo va mi mes?', '¿Cuánto puedo gastar hoy?', '¿Qué tengo que pagar esta semana?'],
@@ -59,6 +59,15 @@ export const PAGE_TIPS: Record<string, PageTips> = {
     ],
     prompts: ['¿Qué tarjeta debo priorizar pagar?', '¿Cuánto debo pagar este mes en tarjetas?', 'Pagué la tarjeta'],
   },
+  '/compromisos': {
+    banner: 'Tus suscripciones, cuentas, arriendo, cuotas y cheques en un solo lugar. Lo que pagas desde una cuenta se aparta de lo que te queda.',
+    bubbles: [
+      'Si ya pagaste algo, toca "Ya lo pagué" y lo saco de lo apartado.',
+      'Lo que se cobra en tu tarjeta se marca solo cuando subes su estado de cuenta.',
+      'Dime "pago $250.000 de arriendo el 5 de cada mes" y lo dejo listo.',
+    ],
+    prompts: ['¿Qué tengo que pagar esta semana?', '¿Cuánto suman mis suscripciones?', 'Agrega mi arriendo'],
+  },
   '/cheques': {
     banner: 'Una foto o listado de cheques basta: NekoAI los registra todos de una vez.',
     bubbles: [
@@ -66,6 +75,25 @@ export const PAGE_TIPS: Record<string, PageTips> = {
       'Dime "me pasaron un cheque de $150.000 para el 15" y lo dejo listo.',
     ],
     prompts: ['¿Qué cheques vencen este mes?', 'Me pasaron un cheque', '¿Cuánto tengo comprometido en cheques?'],
+  },
+  // v2 (etapa 5): guía y hábito
+  '/cierre': {
+    banner: 'Cerrar el periodo toma 2 minutos: juntamos tus saldos y estados de cuenta y te muestro cuánto ganaste, gastaste y en qué.',
+    bubbles: [
+      'Puedes saltar cualquier paso: el resumen igual sale, solo que como estimación.',
+      'Súbeme tu estado de cuenta o tu cartola en NekoAI y los leo por ti.',
+      '¿No sabes dónde está la cartola? Toca "¿Dónde encuentro esto?".',
+    ],
+    prompts: ['¿En qué gasté más este periodo?', '¿Cómo me fue comparado con el periodo anterior?', '¿Dónde bajo mi cartola?'],
+  },
+  '/revision': {
+    banner: 'Un minuto a la semana basta: deja tus cuentas igual que tu banco y confirma lo que ya pagaste.',
+    bubbles: [
+      'Una captura de la app de tu banco sirve para actualizar el saldo: súbela en "Actualizar".',
+      '"No lo vimos" significa que esperábamos un cobro en tu tarjeta y no apareció en el estado de cuenta.',
+      'Puedes cambiar el día de tu revisión al final de esta página.',
+    ],
+    prompts: ['¿Qué tengo que pagar esta semana?', '¿Cuánto me queda hasta mi sueldo?', 'Actualiza mi saldo'],
   },
 };
 

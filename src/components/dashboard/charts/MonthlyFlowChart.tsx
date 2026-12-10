@@ -31,21 +31,21 @@ export default function MonthlyFlowChart({ data }: { data: MonthlyFlowPoint[] })
 
   return (
     <ChartCard
-      title="Ingresos vs egresos"
-      subtitle={`Últimos ${data.length} meses · balance acumulado ${balance >= 0 ? '+' : ''}${formatCLP(balance)}`}
+      title="Ganaste vs gastaste"
+      subtitle={`Últimos ${data.length} meses · te sobró en total ${balance >= 0 ? '+' : ''}${formatCLP(balance)}`}
       actions={
         <View className="flex-row gap-3">
-          <LegendItem color={CHART_COLORS.income} label="Ingresos" />
-          <LegendItem color={CHART_COLORS.expense} label="Egresos" />
+          <LegendItem color={CHART_COLORS.income} label="Ganaste" />
+          <LegendItem color={CHART_COLORS.expense} label="Gastaste" />
         </View>
       }
     >
       {!hasData ? (
-        <ChartEmpty>Aún no hay movimientos registrados en estos meses.</ChartEmpty>
+        <ChartEmpty>Aún no hay ingresos ni gastos en estos meses.</ChartEmpty>
       ) : (
         <View onLayout={onLayout}>
           {width > 0 && (
-            <Svg width={width} height={HEIGHT} accessibilityLabel="Gráfico de ingresos y egresos por mes">
+            <Svg width={width} height={HEIGHT} accessibilityLabel="Gráfico de lo que ganaste y gastaste por mes">
               {/* Grilla + eje Y */}
               {ticks.map((t) => (
                 <G key={t}>
@@ -101,10 +101,11 @@ export default function MonthlyFlowChart({ data }: { data: MonthlyFlowPoint[] })
           {point ? (
             <ChartDetail>
               <Text className="mb-0.5 text-xs font-bold text-white">{point.fullLabel}</Text>
-              <DetailRow color={CHART_COLORS.income} label="Ingresos" value={formatCLP(point.income)} />
-              <DetailRow color={CHART_COLORS.expense} label="Egresos" value={formatCLP(point.expense)} />
+              <DetailRow color={CHART_COLORS.income} label="Ganaste" value={formatCLP(point.income)} />
+              <DetailRow color={CHART_COLORS.expense} label="Gastaste" value={formatCLP(point.expense)} />
+              {point.unclassified > 0 && <DetailRow label="· sin clasificar" value={formatCLP(point.unclassified)} />}
               <View className="mt-1 border-t border-neutral-700 pt-1">
-                <DetailRow label="Balance" value={`${point.balance >= 0 ? '+' : ''}${formatCLP(point.balance)}`} strong />
+                <DetailRow label={point.balance >= 0 ? 'Te sobró' : 'Te faltó'} value={`${point.balance >= 0 ? '+' : ''}${formatCLP(point.balance)}`} strong />
               </View>
               {point.incomplete && <Text className="text-[10px] text-neutral-400">* Datos incompletos</Text>}
             </ChartDetail>

@@ -12,6 +12,7 @@ import { buildQuery } from '../lib/query';
  *   DELETE /recurring-incomes/{id}                → desactiva y borra sus pendientes
  *   POST   /recurring-incomes/{id}/amount-changes { effectiveFrom, amount } → "desde tal fecha el monto es X"
  *   DELETE /recurring-incomes/{id}/amount-changes/{changeId}
+ *   PATCH  /recurring-incomes/{id}/role { isPrimary?, isVariable? } → v2: ingreso principal / variable
  */
 
 export const INCOME_TYPE = 1 as const; // TransactionType.Income
@@ -58,6 +59,10 @@ export interface RecurringIncome {
   /** Ingreso de una sola vez (un bono): aparece en "Por recibir", no en ingresos fijos. */
   isOneTime: boolean;
   scheduledAmounts: ScheduledAmount[];
+  /** v2: ingreso principal (el sueldo que marca el periodo del home). */
+  isPrimary: boolean;
+  /** v2: ingreso variable (boletas, turnos): se proyecta con el promedio de lo recibido. */
+  isVariable: boolean;
 }
 
 export interface NewSingleIncome {
@@ -92,6 +97,8 @@ interface RecurringIncomeDto {
   frequency?: string | null;
   isOneTime?: boolean | null;
   scheduledAmounts?: ScheduledAmount[] | null;
+  isPrimary?: boolean | null;
+  isVariable?: boolean | null;
 }
 
 const toRecurringIncome = (dto: RecurringIncomeDto): RecurringIncome => ({
@@ -107,6 +114,8 @@ const toRecurringIncome = (dto: RecurringIncomeDto): RecurringIncome => ({
   nextTriggerDate: dto.nextTriggerDate ?? null,
   isOneTime: dto.isOneTime ?? dto.frequency === 'Once',
   scheduledAmounts: (dto.scheduledAmounts ?? []).map((s) => ({ ...s, amount: Number(s.amount ?? 0) })),
+  isPrimary: dto.isPrimary ?? false,
+  isVariable: dto.isVariable ?? false,
 });
 
 export async function getMonthlyIncomes(month: number, year: number): Promise<IncomeTransaction[]> {
@@ -186,3 +195,11 @@ export async function cancelRecurringAmountChange(id: number, changeId: number):
 export async function deleteRecurringIncome(id: number): Promise<void> {
   await request<null>(`/recurring-incomes/${id}`, { method: 'DELETE', auth: true });
 }
+
+/** v2: marca el ingreso como principal y/o variable (lo que no se envía no cambia). */
+export const setRecurringIncomeRole = (id: number, role: { isPrimary?: boolean; isVariable?: boolean }) =>
+  request<{ id: number; isPrimary: boolean; isVariable: boolean }>(`/recurring-incomes/${id}/role`, {
+    method: 'PATCH',
+    auth: true,
+    body: role,
+  });

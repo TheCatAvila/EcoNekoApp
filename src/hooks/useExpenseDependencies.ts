@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { request } from '../lib/apiClient';
-import type { Account, Card, DashboardHomeData, Summary } from '../types/finance';
+import type { Account, Card, Summary } from '../types/finance';
 import { getCategoriesApi, type CategoryItem } from '../services/categoriesService';
 
 export function useExpenseDependencies() {
@@ -23,7 +23,7 @@ export function useExpenseDependencies() {
         const activeCards = (acc.cards ?? []).filter((card) => card.isActive !== false);
 
         // Cuentas sin tarjeta (ej: efectivo): se ofrecen igual con id = -accountId,
-        // el mismo criterio que usa fixedExpensesService (cardId > 0 ? cardId : null).
+        // el criterio de siempre (cardId > 0 ? cardId : null).
         if (activeCards.length === 0) {
           if (acc.typeName === 'Loan') return []; // los créditos se pagan desde su propia pantalla
           return [
@@ -93,7 +93,7 @@ export function useExpenseDependencies() {
       .catch((err) => console.error('Error cargando tarjetas en Egresos', err));
 
     // 2. Ingresos del mes desde /Dashboard/home (DashboardHomeDto.totalMonthlyIncome)
-    request<DashboardHomeData>(`/Dashboard/home?month=${Number(month)}&year=${year}`, { auth: true })
+    request<{ totalMonthlyIncome?: number }>(`/Dashboard/home?month=${Number(month)}&year=${year}`, { auth: true })
       .then((homeResponse) => {
         if (cancelled) return;
         setSummary({ totalIncome: homeResponse?.totalMonthlyIncome ?? 0 });

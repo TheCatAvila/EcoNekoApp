@@ -9,7 +9,6 @@ import {
   Landmark,
   PiggyBank,
   Plus,
-  Scale,
   Wallet,
   X,
 } from 'lucide-react-native';
@@ -23,7 +22,7 @@ import { deleteAccount, deleteCard } from '../services/accountsService';
 import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
 import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
 import StatementsModal from '../components/statements/StatementsModal';
-import ReconcileModal from '../components/reconciliation/ReconcileModal';
+import UpdateBalanceModal from '../components/guide/UpdateBalanceModal';
 import ConfirmDeleteModal from '../components/ui/ConfirmDeleteModal';
 import NekoUploadHint from '../components/neko/NekoUploadHint';
 import NekoPageTip from '../components/neko/NekoPageTip';
@@ -34,7 +33,7 @@ import AccountCard from '../components/cards/AccountCard';
 import AddAccountModal from '../components/cards/AddAccountModal';
 import AddCardModal from '../components/cards/AddCardModal';
 import EditAccountModal from '../components/cards/EditAccountModal';
-import PayCardModal from '../components/cards/PayCardModal';
+import PayCardModal from '../components/guide/PayCardModal';
 import {
   ACCOUNT_GROUPS,
   ACCOUNT_TYPE_LABELS,
@@ -60,6 +59,7 @@ const GROUP_ICONS: Record<AccountGroupKey, { Icon: LucideIcon; color: string; bg
   checking: { Icon: Landmark, color: colors.green600, bg: 'bg-green-100' },
   prepaid: { Icon: PiggyBank, color: colors.blue600, bg: 'bg-blue-100' },
   cash: { Icon: Banknote, color: '#d97706', bg: 'bg-amber-100' },
+  savings: { Icon: PiggyBank, color: colors.sky700, bg: 'bg-sky-100' },
   loan: { Icon: HandCoins, color: colors.red500, bg: 'bg-red-100' },
   other: { Icon: Wallet, color: colors.neutral500, bg: 'bg-neutral-100' },
 };
@@ -113,8 +113,8 @@ export default function CardsScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // Cuadrador: null = cerrado; { } = todas las cuentas; { accountId } = una
-  const [reconcileTarget, setReconcileTarget] = useState<{ accountId?: number; name?: string } | null>(null);
+  // v2: "Actualizar saldo" (foto de lo que dice el banco)
+  const [updatingAccount, setUpdatingAccount] = useState<Account | null>(null);
 
   // Modales
   const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
@@ -320,13 +320,13 @@ export default function CardsScreen() {
         <StatementsModal account={statementsAccount} onClose={() => setStatementsAccount(null)} onChanged={fetchAccounts} />
       )}
 
-      <ReconcileModal
-        open={reconcileTarget !== null}
-        accountId={reconcileTarget?.accountId}
-        accountName={reconcileTarget?.name}
-        onClose={(changed) => {
-          setReconcileTarget(null);
-          if (changed) fetchAccounts(); // también recarga los créditos
+      <UpdateBalanceModal
+        account={updatingAccount}
+        onClose={() => setUpdatingAccount(null)}
+        onSaved={(updated) => {
+          setUpdatingAccount(null);
+          setNotice(updated ? `${updated.name} quedó al día.` : 'Listo: registramos lo que leyó NekoAI.');
+          fetchAccounts();
         }}
       />
 
@@ -342,11 +342,16 @@ export default function CardsScreen() {
         onSaved={afterSave(() => setEditingAccount(null))}
       />
 
+      {/* v2: "Ya pagué" la tarjeta (total, mínimo u otro monto) */}
       <PayCardModal
-        account={payingAccount}
-        liquidAccounts={liquidAccounts}
+        card={payingAccount}
+        accounts={accounts}
         onClose={() => setPayingAccount(null)}
-        onSaved={afterSave(() => setPayingAccount(null))}
+        onSaved={(updated) => {
+          setPayingAccount(null);
+          setNotice(`Pago registrado en ${updated.name}.`);
+          fetchAccounts();
+        }}
       />
 
       <AddCardModal
@@ -376,13 +381,6 @@ export default function CardsScreen() {
         subtitle="Administra tus saldos y cupos, paga tus tarjetas y sube estados de cuenta"
         actions={
           <>
-            <ActionButton
-              variant="light"
-              onPress={() => setReconcileTarget({})}
-              disabled={accounts.length === 0 && loans.length === 0}
-              icon={<Scale size={16} color={colors.indigo700} />}
-              label="Cuadrar mis cuentas"
-            />
             <ActionButton
               onPress={() => setIsAddAccountModalOpen(true)}
               icon={<Plus size={16} color={colors.white} />}
@@ -530,7 +528,6 @@ export default function CardsScreen() {
                         isDeleting={deletingLoanId === loan.id}
                         onPay={setPayingLoan}
                         onDelete={handleDeleteLoan}
-                        onReconcile={(l) => setReconcileTarget({ accountId: l.id, name: l.name })}
                       />
                     ))}
                   {group.accounts.map((account) => (
@@ -541,7 +538,7 @@ export default function CardsScreen() {
                       onAddCard={() => setAddCardModal({ open: true, accountId: account.id })}
                       onPay={() => setPayingAccount(account)}
                       onStatements={() => setStatementsAccount(account)}
-                      onReconcile={() => setReconcileTarget({ accountId: account.id, name: account.name })}
+                      onUpdate={() => setUpdatingAccount(account)}
                       onDelete={() => askDelete({ kind: 'account', account })}
                       onDeleteCard={(card) => askDelete({ kind: 'card', card, account })}
                     />

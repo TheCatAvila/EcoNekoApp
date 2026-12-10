@@ -24,9 +24,9 @@ export const FREQUENCY_OPTIONS: { value: ReportFrequency; label: string }[] = [
 
 export const SECTION_OPTIONS: { key: keyof ReportSections; label: string; description: string }[] = [
   { key: 'nekoAi', label: 'Comentario de NekoAI', description: 'Lo más importante del periodo y un consejo para el siguiente.' },
-  { key: 'summary', label: 'Resumen del periodo', description: 'Ingresos, gastos y balance, comparados con el periodo anterior.' },
-  { key: 'categories', label: 'Gastos por categoría', description: 'En qué se fue tu dinero y tus mayores gastos.' },
-  { key: 'upcoming', label: 'Próximos vencimientos', description: 'Estados de cuenta, cuotas, cheques, suscripciones e ingresos por recibir.' },
+  { key: 'summary', label: 'Resumen del periodo', description: 'Ganaste, gastaste y cuánto te sobró, comparado con el periodo anterior, más cuánto te queda hasta tu sueldo.' },
+  { key: 'categories', label: 'Gastos por categoría', description: 'En qué se fue tu dinero (con lo sin clasificar) y tus mayores gastos.' },
+  { key: 'upcoming', label: 'Próximos vencimientos', description: 'Estados de cuenta, cuotas, cheques, compromisos e ingresos por recibir.' },
 ];
 
 export const ALL_SECTIONS: ReportSections = { summary: true, categories: true, upcoming: true, nekoAi: true };

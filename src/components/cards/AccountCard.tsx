@@ -1,9 +1,11 @@
 import { Pressable, Text, View } from 'react-native';
-import { CreditCard, Landmark, Pencil, Plus, Scale, Trash2, UploadCloud, Wallet } from 'lucide-react-native';
+import { CreditCard, Landmark, Pencil, PiggyBank, Plus, RefreshCw, Trash2, UploadCloud, Wallet } from 'lucide-react-native';
 import { formatCLP } from '../../lib/currency';
 import type { Account, CardItem } from '../../types/finance';
 import { colors } from '../ui/theme';
 import { ACCOUNT_TYPE_LABELS, canHaveCards } from './shared';
+import { FreshnessBadge, FreshnessNotice } from '../guide/FreshnessBadge';
+import { formatGuideDate } from '../../services/guideService';
 
 interface Props {
   account: Account;
@@ -12,8 +14,8 @@ interface Props {
   onPay: () => void;
   /** Abre los estados de cuenta (subir uno nuevo, historial, editar, eliminar). */
   onStatements: () => void;
-  /** Cuadrar la cuenta con NekoAI. */
-  onReconcile: () => void;
+  /** v2: "Actualizar saldo" (foto de lo que dice el banco). */
+  onUpdate: () => void;
   onDelete: () => void;
   onDeleteCard: (card: CardItem) => void;
 }
@@ -43,7 +45,7 @@ export default function AccountCard({
   onAddCard,
   onPay,
   onStatements,
-  onReconcile,
+  onUpdate,
   onDelete,
   onDeleteCard,
 }: Props) {
@@ -59,7 +61,13 @@ export default function AccountCard({
       <View className="mb-6 flex-row items-start justify-between gap-3">
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
-            {isCredit ? <CreditCard size={18} color={colors.yellow400} /> : <Landmark size={18} color={colors.green600} />}
+            {isCredit ? (
+              <CreditCard size={18} color={colors.yellow400} />
+            ) : account.typeName === 'Savings' ? (
+              <PiggyBank size={18} color={colors.sky700} />
+            ) : (
+              <Landmark size={18} color={colors.green600} />
+            )}
             <Text className={`flex-1 text-lg font-bold ${isCredit ? 'text-white' : 'text-neutral-800'}`}>
               {account.name}
             </Text>
@@ -82,17 +90,20 @@ export default function AccountCard({
               {ACCOUNT_TYPE_LABELS[account.typeName] ?? account.typeName}
             </Text>
           </View>
+          <View className="mt-2">
+            <FreshnessBadge freshness={account.freshness} dark={isCredit} />
+          </View>
         </View>
 
         <View className="flex-row items-center gap-1.5">
           <Pressable
-            onPress={onReconcile}
-            accessibilityLabel={`Cuadrar ${account.name} con NekoAI`}
+            onPress={onUpdate}
+            accessibilityLabel={`Actualizar ${account.name}`}
             className={`h-10 w-10 items-center justify-center rounded-xl ${
-              isCredit ? 'bg-neutral-800 active:bg-neutral-700' : 'bg-neutral-100 active:bg-indigo-50'
+              isCredit ? 'bg-neutral-800 active:bg-neutral-700' : 'bg-neutral-100 active:bg-green-50'
             }`}
           >
-            <Scale size={16} color={isCredit ? colors.neutral400 : colors.neutral500} />
+            <RefreshCw size={16} color={isCredit ? colors.neutral400 : colors.neutral500} />
           </Pressable>
           <Pressable
             onPress={onEdit}
@@ -122,16 +133,43 @@ export default function AccountCard({
             <Row label="Cupo disponible" value={formatCLP(account.availableCredit)} labelClass="text-neutral-400" valueClass="font-bold text-green-400" />
             <Row label="Cupo utilizado" value={formatCLP(account.balance)} labelClass="text-neutral-400" valueClass="font-bold text-red-400" />
             <View className="border-t border-neutral-800 pt-1">
-              <Row label="Pago de este mes" value={formatCLP(account.paymentRequiredThisMonth)} labelClass="text-neutral-400" valueClass="font-bold text-white" />
+              <Row
+                label={`A pagar${account.latestSnapshot?.dueDate ? ` (vence el ${formatGuideDate(account.latestSnapshot.dueDate)})` : ''}`}
+                value={formatCLP(account.paymentRequiredThisMonth)}
+                labelClass="text-neutral-400"
+                valueClass="font-bold text-white"
+              />
             </View>
+            {(account.unbilledPurchases ?? 0) > 0 && (
+              <Row label="Compras aún no facturadas" value={formatCLP(account.unbilledPurchases ?? 0)} labelClass="text-neutral-400" valueClass="font-medium text-neutral-300" />
+            )}
+            {(account.nextStatementInstallments ?? 0) > 0 && (
+              <Row
+                label="Cuotas del próximo estado de cuenta"
+                value={formatCLP(account.nextStatementInstallments ?? 0)}
+                labelClass="text-neutral-400"
+                valueClass="font-medium text-neutral-300"
+              />
+            )}
           </>
         ) : (
           <View className="flex-row items-center justify-between">
-            <Text className="text-sm text-neutral-500">Saldo actual</Text>
+            <Text className="text-sm text-neutral-500">{account.typeName === 'Savings' ? 'Ahorrado' : 'Saldo actual'}</Text>
             <Text className="text-xl font-bold text-neutral-800">{formatCLP(account.balance)}</Text>
           </View>
         )}
       </View>
+
+      {!!account.freshness?.message && account.freshness.status !== 'fresh' && (
+        <View className="mb-4 -mt-2">
+          <FreshnessNotice
+            freshness={account.freshness}
+            dark={isCredit}
+            onAction={account.freshness.missingStatement ? onStatements : onUpdate}
+            actionLabel={account.freshness.missingStatement ? 'Subir estado de cuenta' : 'Actualizar'}
+          />
+        </View>
+      )}
 
       {/* Tarjetas vinculadas a la cuenta */}
       {allowsCards && (
@@ -186,7 +224,7 @@ export default function AccountCard({
             className="w-full flex-row items-center justify-center gap-2 rounded-xl border border-neutral-700 px-4 py-2.5 active:bg-neutral-800"
           >
             <Wallet size={16} color={colors.green400} />
-            <Text className="text-sm font-bold text-green-400">Pagar tarjeta</Text>
+            <Text className="text-sm font-bold text-green-400">Ya pagué</Text>
           </Pressable>
 
           <Pressable

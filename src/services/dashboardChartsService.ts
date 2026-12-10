@@ -43,15 +43,20 @@ const fetchType = async (type: number, month: number, year: number) => {
 export interface MonthlyFlowTotal {
   year: number;
   month: number;
+  /** Ganaste: ingresos confirmados. */
   income: number;
-  /** Compras + cuotas de créditos (los pagos de tarjeta y traspasos no son gasto). */
+  /** v2 (etapa 6): gastaste según tus saldos (los traspasos entre tus cuentas no cuentan). Incluye lo sin clasificar. */
   expenses: number;
   loanPayments: number;
+  /** Gastos anotados por categoría. */
+  categorized?: number;
+  /** Lo que muestran tus saldos pero no está anotado. */
+  unclassified?: number;
 }
 
 /**
- * GET /Dashboard/monthly-flow: ingresos vs egresos con la misma definición del dashboard.
- * Antes el gráfico sumaba en el navegador solo los gastos (sin cuotas de créditos) y no cuadraba.
+ * GET /Dashboard/monthly-flow: "Ganaste vs gastaste" por mes, con el mismo cálculo del resumen del periodo
+ * (v2, etapa 6: gastaste sale de los saldos).
  */
 export const getMonthlyFlowTotals = (months = 6) =>
   request<MonthlyFlowTotal[]>(`/Dashboard/monthly-flow?months=${months}`, { auth: true });

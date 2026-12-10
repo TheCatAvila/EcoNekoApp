@@ -7,6 +7,7 @@ import { colors } from '../ui/theme';
 import { Checkbox, DateField, ErrorNote, Field, Input, NumericValueInput, Select } from '../ui/form';
 import { getCategoriesApi, type CategoryItem } from '../../services/categoriesService';
 import {
+  COMMITMENT_KIND_LABELS,
   FREQUENCY_LABELS,
   LOAN_TYPE_LABELS,
   type CommitmentDraft,
@@ -196,7 +197,14 @@ export default function CommitmentDraftEditor({ draft, onClose, onSubmit }: Prop
                   onChangeText={(name) => setSubscription({ ...subscription, name })}
                 />
               </Field>
-              <Field label="Monto de cada cobro">
+              <Field label="Tipo">
+                <Select
+                  value={subscription.kind ?? 1}
+                  options={Object.entries(COMMITMENT_KIND_LABELS).map(([value, label]) => ({ value: Number(value), label }))}
+                  onChange={(v) => v !== '' && setSubscription({ ...subscription, kind: Number(v) })}
+                />
+              </Field>
+              <Field label="Monto de cada pago">
                 <NumericValueInput
                   value={subscription.amount}
                   onChangeValue={(amount) => setSubscription({ ...subscription, amount })}
@@ -225,13 +233,13 @@ export default function CommitmentDraftEditor({ draft, onClose, onSubmit }: Prop
                   onChangeValue={(day) => setSubscription({ ...subscription, executionDay: Math.min(31, day) })}
                 />
               </Field>
-              <Field label="Primer cobro" hint="Si este ciclo ya lo pagaste, pon el próximo">
+              <Field label="Próximo pago" hint="Si este ciclo ya lo pagaste, pon el siguiente">
                 <DateField
                   value={subscription.firstBillingDate}
                   onChange={(firstBillingDate) => setSubscription({ ...subscription, firstBillingDate })}
                 />
               </Field>
-              <Field label="Se cobra en">
+              <Field label="Se paga con">
                 <Select
                   value={subscription.accountId || ''}
                   options={accountOptions((a) => a.typeName !== 'Loan')}
@@ -241,7 +249,8 @@ export default function CommitmentDraftEditor({ draft, onClose, onSubmit }: Prop
               </Field>
               {categorySelect(subscription.categoryId, (id) => setSubscription({ ...subscription, categoryId: id }), true)}
               <Text className="text-[11px] text-neutral-500">
-                Desde el primer cobro, EcoNeko registra el gasto solo en cada fecha.
+                No se cobra solo: lo apartamos de "Te quedan" hasta su fecha. Si se paga desde una cuenta, marca "Ya lo
+                pagué"; si se cobra en una tarjeta, se marca solo al subir el estado de cuenta.
               </Text>
             </>
           )}

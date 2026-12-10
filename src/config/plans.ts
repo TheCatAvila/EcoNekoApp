@@ -17,17 +17,19 @@ export type PlanId = 'free' | 'plus' | 'premium';
 export type BillingCycle = 'monthly' | 'yearly';
 
 /** Acciones de IA que gastan créditos (mismos nombres que CreditAction en la API). */
-export type CreditAction = 'ChatMessage' | 'DocumentRead' | 'VoiceMinute';
+export type CreditAction = 'ChatMessage' | 'AudioMessage' | 'DocumentRead' | 'VoiceMinute';
 
 /** Costo de cada acción en créditos (CreditCatalog.Cost). */
 export const CREDIT_COSTS: Record<CreditAction, number> = {
   ChatMessage: 100,
+  AudioMessage: 100,
   DocumentRead: 300,
   VoiceMinute: 400,
 };
 
 export const CREDIT_ACTION_LABELS: Record<CreditAction, { singular: string; plural: string; unit: string }> = {
   ChatMessage: { singular: 'mensaje a NekoAI', plural: 'mensajes a NekoAI', unit: 'por mensaje' },
+  AudioMessage: { singular: 'nota de voz', plural: 'notas de voz', unit: 'por nota de voz' },
   DocumentRead: { singular: 'documento leído con IA', plural: 'documentos leídos con IA', unit: 'por documento' },
   VoiceMinute: { singular: 'minuto de llamada', plural: 'minutos de llamada', unit: 'por minuto' },
 };

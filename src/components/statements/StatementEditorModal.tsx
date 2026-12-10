@@ -195,6 +195,38 @@ export default function StatementEditorModal({
           />
         </Field>
 
+        {/* v2: pago mínimo y cuotas de los próximos meses (van a la foto de la tarjeta) */}
+        {!isEdit && (
+          <>
+            <Field label="Pago mínimo" hint="Pagar solo el mínimo te cobra intereses por el resto.">
+              <NumericValueInput
+                value={draft.minimumDue ?? null}
+                onChangeValue={(minimumDue) => update({ minimumDue })}
+                onClear={() => update({ minimumDue: null })}
+              />
+            </Field>
+            <View>
+              <Text className="mb-1 text-sm font-bold text-neutral-700">Cuotas de los próximos meses</Text>
+              {draft.futureInstallments && draft.futureInstallments.length > 0 ? (
+                <View className="flex-row flex-wrap gap-2">
+                  {draft.futureInstallments.map((f) => (
+                    <View key={`${f.year}-${f.month}`} className="rounded-lg bg-neutral-100 px-2.5 py-1.5">
+                      <Text className="text-xs text-neutral-500">
+                        {new Date(f.year, f.month - 1, 1).toLocaleDateString('es-CL', { month: 'short', year: '2-digit' })}{' '}
+                        <Text className="font-bold text-neutral-800">{formatCLP(f.amount)}</Text>
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text className="text-xs text-neutral-500">
+                  No encontramos la tabla de cuotas: las calculamos con las compras en cuotas del estado de cuenta.
+                </Text>
+              )}
+            </View>
+          </>
+        )}
+
         <View className="gap-2">
           <View className="flex-row items-center justify-between">
             <Text className="text-sm font-bold text-neutral-700">Movimientos ({draft.transactions.length})</Text>

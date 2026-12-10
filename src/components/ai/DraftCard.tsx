@@ -46,8 +46,7 @@ export default function DraftCard({ draft, onChange, onReplace }: Props) {
   const isDelete = isDeleteDraft(draft);
   const typeLabel = draftTypeLabel(draft);
   // Qué pasa al eliminar (cuenta, tarjeta, estado de cuenta...): va completo, no cortado en una fila
-  const deleteNote =
-    draft.type === 'entityDelete' ? draft.payload.note : draft.type === 'balanceAdjustment' ? draft.payload.reason : null;
+  const deleteNote = draft.type === 'entityDelete' ? draft.payload.note : null;
 
   const run = async (kind: 'confirm' | 'reject', payload?: AnyDraftPayload) => {
     setBusy(kind);

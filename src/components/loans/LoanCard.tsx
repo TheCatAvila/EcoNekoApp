@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { CalendarClock, HandCoins, Scale, Trash2, Wallet } from 'lucide-react-native';
+import { CalendarClock, HandCoins, Trash2, Wallet } from 'lucide-react-native';
 import { formatCLP } from '../../lib/currency';
 import { formatShortDate } from '../../lib/dates';
 import { LOAN_TYPE_LABELS, type Loan } from '../../services/loansService';
@@ -11,8 +11,6 @@ interface Props {
   isDeleting: boolean;
   onPay: (loan: Loan) => void;
   onDelete: (loan: Loan) => void;
-  /** Cuadrar la deuda con NekoAI. */
-  onReconcile?: (loan: Loan) => void;
 }
 
 function Row({ label, value, valueClass }: { label: string; value: string; valueClass: string }) {
@@ -25,7 +23,7 @@ function Row({ label, value, valueClass }: { label: string; value: string; value
 }
 
 /** Tarjeta de un crédito (consumo, hipotecario, automotriz…). No usa cupo de tarjetas. */
-export default function LoanCard({ loan, isDeleting, onPay, onDelete, onReconcile }: Props) {
+export default function LoanCard({ loan, isDeleting, onPay, onDelete }: Props) {
   const total = Math.max(loan.totalInstallments, 1);
   const paid = Math.min(loan.paidInstallments, total);
   const remaining = total - paid;
@@ -107,16 +105,6 @@ export default function LoanCard({ loan, isDeleting, onPay, onDelete, onReconcil
           <Wallet size={16} color={colors.white} />
           <Text className="text-sm font-bold text-white">Pagar cuota</Text>
         </Pressable>
-        {onReconcile && (
-          <Pressable
-            onPress={() => onReconcile(loan)}
-            accessibilityLabel={`Cuadrar el crédito ${loan.name} con NekoAI`}
-            hitSlop={6}
-            className="rounded-xl p-2.5 active:bg-indigo-50"
-          >
-            <Scale size={16} color={colors.neutral400} />
-          </Pressable>
-        )}
         <Pressable
           onPress={() => onDelete(loan)}
           disabled={isDeleting}

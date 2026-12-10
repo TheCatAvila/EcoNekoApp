@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { Check, Plus, Receipt, Repeat, ShoppingBag, Sparkles } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Check, Info, Plus, Sparkles } from 'lucide-react-native';
 import type { Card } from '../../types/finance';
-import type { FixedExpenseType } from '../../services/fixedExpensesService';
-import type { NewFixedExpense } from '../../hooks/useFixedExpenses';
 import type { NewSingleExpense } from '../../services/expensesService';
 import {
   createCustomCategoryApi,
@@ -11,20 +10,11 @@ import {
   type CategoryItem,
 } from '../../services/categoriesService';
 import { ModalSheet } from '../ui/ModalSheet';
-import { DateField, Input, NumberInput, SegmentedTabs, Select } from '../ui/form';
+import { DateField, Input, NumberInput, Select } from '../ui/form';
 import { colors } from '../ui/theme';
 import { describeCard, describeCardAccount } from '../../lib/cardLabels';
 import { formatCLP } from '../../lib/currency';
 import { todayISO } from '../../lib/dates';
-
-/** 'single' = gasto puntual (POST /Transactions); el resto son egresos fijos. */
-export type ExpenseKind = 'single' | FixedExpenseType;
-
-const TITLES: Record<ExpenseKind, string> = {
-  single: 'Nuevo gasto',
-  installment: 'Nueva compra en cuotas',
-  subscription: 'Nueva suscripción',
-};
 
 type SuggestionSource = 'UserHistory' | 'MlModel' | 'KeywordDictionary';
 
@@ -34,22 +24,10 @@ const SUGGESTION_LABEL: Record<SuggestionSource, string> = {
   KeywordDictionary: 'Sugerida',
 };
 
-/** Las compras en cuotas solo se permiten en cuentas de crédito (lo valida el backend). */
-const cardsForKind = (cards: Card[], kind: ExpenseKind) => {
-  if (kind !== 'installment') return cards;
-  const credit = cards.filter((c) => c.isCreditAccount !== false);
-  return credit.length > 0 ? credit : cards;
-};
-
 interface FormState {
   name: string;
-  type: ExpenseKind;
   cardId: number | '';
-  monthlyAmount: string;
-  totalInstallments: string;
-  paidInstallments: string;
-  nextChargeDate: string;
-  /** Fecha del gasto puntual. */
+  amount: string;
   date: string;
   categoryId: number | '';
 }
@@ -85,10 +63,7 @@ interface Props {
   open: boolean;
   cards: Card[];
   categories: CategoryItem[];
-  /** Pestaña con la que abre el modal (por defecto: gasto puntual). */
-  initialKind?: ExpenseKind;
   onClose: () => void;
-  onSubmit: (payload: NewFixedExpense) => Promise<void>;
   onSubmitSingle: (payload: NewSingleExpense) => Promise<void>;
   onCategoryCreated?: (newCategory: CategoryItem) => void;
 }
@@ -96,33 +71,31 @@ interface Props {
 const expenseCategories = (categories: CategoryItem[]) =>
   categories.filter((c) => !c.typeCode || c.typeCode === 2);
 
-const emptyForm = (cards: Card[], categories: CategoryItem[], kind: ExpenseKind): FormState => ({
+const emptyForm = (cards: Card[], categories: CategoryItem[]): FormState => ({
   name: '',
-  type: kind,
-  cardId: cardsForKind(cards, kind)[0]?.id ?? '',
-  monthlyAmount: '',
-  totalInstallments: '',
-  paidInstallments: '0',
-  nextChargeDate: '',
+  cardId: cards[0]?.id ?? '',
+  amount: '',
   date: todayISO(),
   categoryId: categories[0]?.id ?? '',
 });
 
+/**
+ * Gasto puntual (POST /Transactions).
+ * v2 (etapa 4): ya no se anotan compras en cuotas a mano (llegan con el estado de cuenta) y las suscripciones
+ * y cuentas fijas se agregan en Compromisos.
+ */
 export default function AddExpenseModal({
   open,
-  cards: allCards,
+  cards,
   categories,
-  initialKind = 'single',
   onClose,
-  onSubmit,
   onSubmitSingle,
   onCategoryCreated,
 }: Props) {
   const [localCategories, setLocalCategories] = useState<CategoryItem[]>(() =>
     expenseCategories(categories),
   );
-  const [form, setForm] = useState<FormState>(() => emptyForm(allCards, localCategories, initialKind));
-  const cards = cardsForKind(allCards, form.type);
+  const [form, setForm] = useState<FormState>(() => emptyForm(cards, localCategories));
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -140,7 +113,7 @@ export default function AddExpenseModal({
     if (!open) return;
     const filtered = expenseCategories(categories);
     setLocalCategories(filtered);
-    setForm(emptyForm(allCards, filtered, initialKind));
+    setForm(emptyForm(cards, filtered));
     setErrorMessage(null);
     setIsSubmitting(false);
     setHasManualCategoryChange(false);
@@ -160,7 +133,7 @@ export default function AddExpenseModal({
     }));
   }, [categories]);
 
-  // Si la tarjeta elegida no aplica al tipo (ej: débito en cuotas) o aún no había, usar la primera válida
+  // Si aún no había tarjeta elegida (cargaron después de abrir), usar la primera
   useEffect(() => {
     if (cards[0] && !cards.some((c) => c.id === form.cardId)) {
       setForm((prev) => ({ ...prev, cardId: cards[0].id }));
@@ -170,8 +143,6 @@ export default function AddExpenseModal({
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  const isInstallment = form.type === 'installment';
-  const isSingle = form.type === 'single';
   const selectedCard = cards.find((c) => c.id === Number(form.cardId));
 
   // Sugerencia automática de categoría según el nombre (con debounce)
@@ -230,53 +201,25 @@ export default function AddExpenseModal({
     if (!card) return setErrorMessage('Selecciona una tarjeta o cuenta.');
     if (!form.name.trim()) return setErrorMessage('Ingresa un nombre.');
     if (form.categoryId === '') return setErrorMessage('Selecciona una categoría.');
-    if (!form.monthlyAmount || Number(form.monthlyAmount) < 1) {
+    if (!form.amount || Number(form.amount) < 1) {
       return setErrorMessage('Ingresa un monto mayor a cero.');
     }
-    if (isSingle && !form.date) return setErrorMessage('Selecciona la fecha del gasto.');
-    if (!isSingle && !form.nextChargeDate) return setErrorMessage('Selecciona la fecha del próximo cobro.');
-
-    const total = Number(form.totalInstallments);
-    const paid = Number(form.paidInstallments);
-    if (isInstallment && total < 2) {
-      return setErrorMessage('Una compra en cuotas debe tener al menos 2 cuotas.');
-    }
-    if (isInstallment && paid >= total) {
-      return setErrorMessage('Las cuotas pagadas deben ser menores al total de cuotas.');
-    }
+    if (!form.date) return setErrorMessage('Selecciona la fecha del gasto.');
 
     setIsSubmitting(true);
     try {
-      if (form.type === 'single') {
-        await onSubmitSingle({
-          accountId: card.accountId,
-          cardId: card.id > 0 ? card.id : null,
-          categoryId: Number(form.categoryId),
-          amount: Number(form.monthlyAmount),
-          description: form.name.trim(),
-          date: form.date,
-        });
-        onClose();
-        return;
-      }
-
-      await onSubmit({
-        name: form.name.trim(),
-        type: form.type,
-        cardId: card.id,
-        cardAlias: card.alias || card.name || `Tarjeta #${card.id}`,
-        bankName: card.bankName ?? null,
+      await onSubmitSingle({
         accountId: card.accountId,
+        cardId: card.id > 0 ? card.id : null,
         categoryId: Number(form.categoryId),
-        monthlyAmount: Number(form.monthlyAmount),
-        totalInstallments: isInstallment ? total : null,
-        paidInstallments: isInstallment ? paid : null,
-        nextChargeDate: form.nextChargeDate,
+        amount: Number(form.amount),
+        description: form.name.trim(),
+        date: form.date,
       });
       onClose();
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Hubo un error al guardar el egreso. Inténtalo nuevamente.',
+        err instanceof Error ? err.message : 'Hubo un error al guardar el gasto. Inténtalo nuevamente.',
       );
     } finally {
       setIsSubmitting(false);
@@ -287,7 +230,7 @@ export default function AddExpenseModal({
 
   return (
     <ModalSheet open={open} onClose={onClose}>
-      <Text className="mb-6 text-xl font-bold text-neutral-900">{TITLES[form.type]}</Text>
+      <Text className="mb-6 text-xl font-bold text-neutral-900">Nuevo gasto</Text>
 
       {!!errorMessage && (
         <View className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3">
@@ -296,25 +239,9 @@ export default function AddExpenseModal({
       )}
 
       <View className="gap-4">
-        <SegmentedTabs
-          value={form.type}
-          onChange={(type) => update('type', type)}
-          tabs={[
-            { value: 'single', label: 'Gasto', icon: <ShoppingBag size={16} color={colors.neutral500} /> },
-            { value: 'installment', label: 'En cuotas', icon: <Receipt size={16} color={colors.neutral500} /> },
-            { value: 'subscription', label: 'Suscripción', icon: <Repeat size={16} color={colors.neutral500} /> },
-          ]}
-        />
-
-        <Field label={isSingle ? 'Descripción' : 'Nombre'}>
+        <Field label="Descripción">
           <Input
-            placeholder={
-              isSingle
-                ? 'Ej: Supermercado, Uber, almuerzo...'
-                : isInstallment
-                  ? 'Ej: Notebook, MercadoLibre...'
-                  : 'Ej: Netflix, Crunchyroll...'
-            }
+            placeholder="Ej: Supermercado, Uber, almuerzo..."
             value={form.name}
             onChangeText={(text) => update('name', text)}
           />
@@ -431,45 +358,30 @@ export default function AddExpenseModal({
           )}
         </Field>
 
-        <Field label={isSingle ? 'Monto' : isInstallment ? 'Valor de la cuota' : 'Monto mensual'}>
-          <NumberInput
-            placeholder="Ej: 19990"
-            value={form.monthlyAmount}
-            onChangeText={(text) => update('monthlyAmount', text)}
-          />
+        <Field label="Monto">
+          <NumberInput placeholder="Ej: 19990" value={form.amount} onChangeText={(text) => update('amount', text)} />
         </Field>
 
-        {isInstallment && (
-          <View className="flex-row gap-4">
-            <View className="flex-1">
-              <Field label="Total de cuotas">
-                <NumberInput
-                  placeholder="Ej: 12"
-                  value={form.totalInstallments}
-                  onChangeText={(text) => update('totalInstallments', text)}
-                />
-              </Field>
-            </View>
-            <View className="flex-1">
-              <Field label="Ya pagadas">
-                <NumberInput
-                  value={form.paidInstallments}
-                  onChangeText={(text) => update('paidInstallments', text)}
-                />
-              </Field>
-            </View>
-          </View>
-        )}
+        <Field label="Fecha">
+          <DateField value={form.date} onChange={(iso) => update('date', iso)} maxDate={todayISO()} />
+        </Field>
 
-        {isSingle ? (
-          <Field label="Fecha">
-            <DateField value={form.date} onChange={(iso) => update('date', iso)} maxDate={todayISO()} />
-          </Field>
-        ) : (
-          <Field label="Próximo cobro">
-            <DateField value={form.nextChargeDate} onChange={(iso) => update('nextChargeDate', iso)} />
-          </Field>
-        )}
+        <View className="flex-row gap-2 rounded-xl border border-sky-100 bg-sky-50 p-3">
+          <Info size={16} color={colors.sky700} />
+          <Text className="flex-1 text-xs text-sky-900">
+            ¿Una suscripción o cuenta fija? Agrégala en{' '}
+            <Text
+              className="font-bold underline"
+              onPress={() => {
+                onClose();
+                router.push('/compromisos');
+              }}
+            >
+              Compromisos
+            </Text>
+            . ¿Una compra en cuotas? Llega sola con tu estado de cuenta.
+          </Text>
+        </View>
 
         <Pressable
           onPress={handleSubmit}
@@ -481,7 +393,7 @@ export default function AddExpenseModal({
           {isSubmitting ? (
             <ActivityIndicator color={colors.white} />
           ) : (
-            <Text className="font-bold text-white">{isSingle ? 'Guardar gasto' : 'Guardar egreso'}</Text>
+            <Text className="font-bold text-white">Guardar gasto</Text>
           )}
         </Pressable>
       </View>

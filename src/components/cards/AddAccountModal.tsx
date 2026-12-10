@@ -33,6 +33,8 @@ export default function AddAccountModal({ open, onClose, onSaved }: Props) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isCashForm = form.type === ACCOUNT_TYPE.Cash;
+  // v2: el ahorro puede no tener banco (Fintual, cooperativas) y no tiene tarjetas
+  const isSavingsForm = form.type === ACCOUNT_TYPE.Savings;
   const isCreditForm =
     form.type === ACCOUNT_TYPE.CreditCard || form.type === ACCOUNT_TYPE.CreditLine;
 
@@ -59,13 +61,13 @@ export default function AddAccountModal({ open, onClose, onSaved }: Props) {
       ...prev,
       type,
       bankId: type === ACCOUNT_TYPE.Cash ? '' : prev.bankId,
-      createDefaultCard: type === ACCOUNT_TYPE.Cash ? false : prev.createDefaultCard,
+      createDefaultCard: type === ACCOUNT_TYPE.Cash || type === ACCOUNT_TYPE.Savings ? false : prev.createDefaultCard,
     }));
   };
 
   const handleCreateAccount = async () => {
     if (!form.name.trim()) return Alert.alert('Falta información', 'Ingresa el nombre de la cuenta.');
-    if (!isCashForm && !form.bankId) {
+    if (!isCashForm && !isSavingsForm && !form.bankId) {
       return Alert.alert('Falta información', 'Selecciona la institución financiera.');
     }
     if (isCreditForm) {
@@ -79,13 +81,13 @@ export default function AddAccountModal({ open, onClose, onSaved }: Props) {
 
     setIsSubmitting(true);
     try {
-      const createDefaultCard = !isCashForm && form.createDefaultCard;
+      const createDefaultCard = !isCashForm && !isSavingsForm && form.createDefaultCard;
 
       await request('/Accounts', {
         method: 'POST',
         auth: true,
         body: {
-          bankId: isCashForm ? null : Number(form.bankId),
+          bankId: isCashForm || !form.bankId ? null : Number(form.bankId),
           name: form.name.trim(),
           type: form.type,
           currency: 'CLP',
@@ -139,7 +141,8 @@ export default function AddAccountModal({ open, onClose, onSaved }: Props) {
             <Select
               value={form.bankId}
               onChange={(v) => set('bankId', v)}
-              placeholder="Selecciona un banco"
+              placeholder={isSavingsForm ? 'Otra institución (sin banco)' : 'Selecciona un banco'}
+              emptyLabel={isSavingsForm ? 'Otra institución (sin banco)' : undefined}
               disabled={isLoadingBanks || banks.length === 0}
               options={banks.map((bank) => ({ value: bank.id, label: bank.name }))}
             />
@@ -189,7 +192,7 @@ export default function AddAccountModal({ open, onClose, onSaved }: Props) {
           </>
         )}
 
-        {!isCashForm && (
+        {!isCashForm && !isSavingsForm && (
           <View className="gap-4 rounded-2xl border border-neutral-200 p-4">
             <View>
               <Checkbox

@@ -13,6 +13,7 @@ export const ACCOUNT_TYPE = {
   Cash: 3,
   CreditCard: 4,
   CreditLine: 5,
+  Savings: 7,
 } as const;
 
 export const ACCOUNT_TYPE_OPTIONS = [
@@ -21,6 +22,7 @@ export const ACCOUNT_TYPE_OPTIONS = [
   { value: ACCOUNT_TYPE.CreditLine as number, label: 'Línea de crédito' },
   { value: ACCOUNT_TYPE.Prepaid as number, label: 'Prepago' },
   { value: ACCOUNT_TYPE.Cash as number, label: 'Efectivo (billetera)' },
+  { value: ACCOUNT_TYPE.Savings as number, label: 'Ahorro (depósito, Fintual, cuenta de ahorro)' },
 ];
 
 export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
@@ -30,6 +32,7 @@ export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
   CreditCard: 'Tarjeta de crédito',
   CreditLine: 'Línea de crédito',
   Loan: 'Crédito',
+  Savings: 'Ahorro',
 };
 
 export const BRAND_OPTIONS = [
@@ -40,14 +43,14 @@ export const BRAND_OPTIONS = [
 ];
 
 export const canHaveCards = (account: Account) =>
-  account.typeName !== 'Cash' && account.typeName !== 'Loan';
+  account.typeName !== 'Cash' && account.typeName !== 'Loan' && account.typeName !== 'Savings';
 
 export const isLiquidAccount = (account: Account) =>
   account.typeName === 'Checking' || account.typeName === 'Prepaid' || account.typeName === 'Cash';
 
 /* ───────────── Agrupación por tipo de cuenta ───────────── */
 
-export type AccountGroupKey = 'credit' | 'checking' | 'prepaid' | 'cash' | 'loan' | 'other';
+export type AccountGroupKey = 'credit' | 'checking' | 'prepaid' | 'cash' | 'savings' | 'loan' | 'other';
 
 export interface AccountGroup {
   key: AccountGroupKey;
@@ -62,6 +65,7 @@ export const ACCOUNT_GROUPS: AccountGroup[] = [
   { key: 'checking', title: 'Cuentas corrientes y vista', shortLabel: 'Cuentas', description: 'Tu dinero disponible en el banco' },
   { key: 'prepaid', title: 'Prepago', shortLabel: 'Prepago', description: 'Tarjetas y cuentas de prepago' },
   { key: 'cash', title: 'Efectivo', shortLabel: 'Efectivo', description: 'Billeteras y dinero en mano' },
+  { key: 'savings', title: 'Ahorro', shortLabel: 'Ahorro', description: 'Suma a tu patrimonio, pero no cuenta como plata para gastar' },
   { key: 'loan', title: 'Créditos', shortLabel: 'Créditos', description: 'Consumo, hipotecario y automotriz · no usan cupo de tarjetas' },
   { key: 'other', title: 'Otras cuentas', shortLabel: 'Otras', description: '' },
 ];
@@ -77,6 +81,8 @@ export const getAccountGroupKey = (account: Account): AccountGroupKey => {
       return 'prepaid';
     case 'Cash':
       return 'cash';
+    case 'Savings':
+      return 'savings';
     case 'Loan':
       return 'loan';
     default:

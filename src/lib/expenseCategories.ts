@@ -7,6 +7,7 @@ import {
   HeartPulse,
   House,
   Cat,
+  Send,
   ShoppingBag,
   ShoppingCart,
   Tag,
@@ -15,7 +16,6 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { getExpenseNature, type ExpenseTransaction } from '../services/expensesService';
-import type { FixedExpense } from '../services/fixedExpensesService';
 import { parseLocalDate, toISODate } from './dates';
 
 /* ───────────── Estilo por categoría ───────────── */
@@ -43,6 +43,8 @@ const STYLE_BY_ICON: Record<string, CategoryStyle> = {
   cat: { Icon: Cat, chip: 'bg-yellow-100 text-yellow-700', iconColor: '#a16207', color: '#eab308' },
   'graduation-cap': { Icon: GraduationCap, chip: 'bg-teal-100 text-teal-600', iconColor: '#0d9488', color: '#14b8a6' },
   'more-horizontal': { Icon: Ellipsis, chip: 'bg-neutral-100 text-neutral-500', iconColor: '#737373', color: '#a3a3a3' },
+  // v2: transferencias a otras personas (las de cuentas propias no son gasto)
+  send: { Icon: Send, chip: 'bg-slate-100 text-slate-600', iconColor: '#475569', color: '#64748b' },
 };
 
 /** Categorías personalizadas (icono "tag"): color estable según su nombre. */
@@ -249,52 +251,4 @@ export function calculateMonthSummary(
     incomePercentage: monthIncome && monthIncome > 0 ? Math.round((spent / monthIncome) * 100) : null,
     topCategory: groupByCategory(list)[0] ?? null,
   };
-}
-
-/* ───────────── Suscripciones proyectadas ───────────── */
-
-/**
- * Desde la etapa 4 el backend registra cada cobro de suscripción cuando llega su fecha. Para que la
- * vista muestre también los cobros que AÚN no llegan, cada suscripción activa se agrega al mes actual
- * y a los futuros (no a los pasados). Si el mes ya trae el cobro real (mismo nombre), no se duplica.
- */
-export function projectSubscriptions(
-  fixedExpenses: FixedExpense[],
-  period: { month: number; year: number },
-  existing: ExpenseTransaction[]
-): ExpenseTransaction[] {
-  const today = new Date();
-  const monthsFromNow = (period.year - today.getFullYear()) * 12 + (period.month - (today.getMonth() + 1));
-  if (monthsFromNow < 0) return [];
-
-  const alreadyRecorded = new Set(
-    existing
-      .filter((tx) => getExpenseNature(tx) === 'subscription')
-      .map((tx) => normalize(tx.description))
-  );
-  const lastDay = new Date(period.year, period.month, 0).getDate();
-  const todayIso = toISODate(today);
-
-  return fixedExpenses
-    .filter((e) => e.type === 'subscription' && !alreadyRecorded.has(normalize(e.name)))
-    .map((e) => {
-      const chargeDay = Math.min(Number(e.nextChargeDate.slice(8, 10)) || 1, lastDay);
-      const day = `${period.year}-${String(period.month).padStart(2, '0')}-${String(chargeDay).padStart(2, '0')}`;
-      return {
-        id: -1_000_000 - e.id, // negativo: nunca choca con ids reales
-        accountId: e.accountId ?? 0,
-        accountName: e.accountName ?? e.cardAlias,
-        cardId: e.cardId > 0 ? e.cardId : null,
-        cardName: e.cardName ?? null,
-        categoryId: e.categoryId ?? null,
-        categoryName: e.categoryName ?? null,
-        categoryIcon: e.categoryIcon ?? null,
-        amount: e.monthlyAmount,
-        description: e.name,
-        transactionDate: day,
-        isPending: day > todayIso,
-        isCommittedExpense: true,
-        isProjected: true,
-      };
-    });
 }

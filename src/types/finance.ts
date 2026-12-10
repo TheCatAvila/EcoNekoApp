@@ -1,6 +1,7 @@
 // Tipos compartidos de finanzas.
 // En la versión web, Account/CardItem vivían en CardsPage y DashboardHomeData en
 // DashboardHome; aquí se centralizan para que los hooks no dependan de pantallas.
+import type { AccountFreshness, BalanceSnapshot } from '../services/guideService';
 
 export interface Card {
   id: number;
@@ -47,7 +48,7 @@ export interface Account {
   bankName?: string | null;
   name: string;
   typeCode: number;
-  typeName: string; // Checking | Prepaid | Cash | CreditCard | CreditLine | Loan
+  typeName: string; // Checking | Prepaid | Cash | CreditCard | CreditLine | Loan | Savings
   currency: string;
   isCreditAccount: boolean;
   balance: number;
@@ -58,6 +59,13 @@ export interface Account {
   dueDay?: number | null;
   createdAt: string;
   cards: CardItem[];
+  /** v2: última foto del saldo o cupo y qué tan actual es. */
+  latestSnapshot?: BalanceSnapshot | null;
+  freshness?: AccountFreshness | null;
+  /** v2 (tarjetas): cuotas que vienen en el próximo estado de cuenta. */
+  nextStatementInstallments?: number | null;
+  /** v2 (tarjetas): compras del ciclo que aún no salen en un estado de cuenta. */
+  unbilledPurchases?: number | null;
 }
 
 // Alineado con DashboardHomeDto / SafeToSpendDto del backend (GET /Dashboard/home)

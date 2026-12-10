@@ -1,103 +1,76 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { CalendarClock, LayoutList, PieChart, Plus } from 'lucide-react-native';
 
-import type { FixedExpense } from '../services/fixedExpensesService';
 import { createSingleExpense, type NewSingleExpense } from '../services/expensesService';
 import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
 import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
 import { useExpenseDependencies } from '../hooks/useExpenseDependencies';
-import { useFixedExpenses, type NewFixedExpense } from '../hooks/useFixedExpenses';
 import { useMonthlyExpenses, type Period } from '../hooks/useMonthlyExpenses';
-import { calculateMonthSummary, projectSubscriptions } from '../lib/expenseCategories';
-import { getErrorMessage } from '../lib/apiClient';
+import { calculateMonthSummary } from '../lib/expenseCategories';
 import { onAppEvents } from '../lib/events';
 
-import AddExpenseModal, { type ExpenseKind } from '../components/expenses/AddExpenseModal';
+import AddExpenseModal from '../components/expenses/AddExpenseModal';
 import AllExpensesView from '../components/expenses/AllExpensesView';
-import FixedExpensesView from '../components/expenses/FixedExpensesView';
 import MonthSelector, { currentPeriod, monthLabel, monthName } from '../components/expenses/MonthSelector';
 import MonthSummaryCards from '../components/expenses/MonthSummaryCards';
 import TransactionEditModal, { type EditableTransaction } from '../components/transactions/TransactionEditModal';
 import { TransactionActionsContext } from '../components/transactions/TransactionActions';
 import { Screen } from '../components/ui/Screen';
-import { confirm } from '../components/ui/feedback';
 import NekoPageTip from '../components/neko/NekoPageTip';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ActionButton } from '../components/ui/buttons';
 import { SegmentedTabs } from '../components/ui/form';
 import { colors } from '../components/ui/theme';
 
-type View_ = 'categorias' | 'movimientos' | 'fijos';
+// v2 (etapa 3): las suscripciones y cuentas fijas viven en Compromisos (/compromisos)
+type View_ = 'categorias' | 'movimientos';
 
-const isView = (value: unknown): value is View_ => value === 'categorias' || value === 'movimientos' || value === 'fijos';
+const isView = (value: unknown): value is View_ => value === 'categorias' || value === 'movimientos';
 
 /**
- * Egresos (etapa 5 de la web): todos los gastos del mes por categoría o como movimientos, y la vista
- * de cuotas y suscripciones. Tocar un movimiento abre el editor para corregirlo o eliminarlo.
+ * Egresos: todos los gastos del mes por categoría o como movimientos. Tocar un movimiento abre el editor
+ * para corregirlo o eliminarlo. Las cuotas y suscripciones se ven en Compromisos.
  */
 export default function ExpensesScreen() {
-  // La vista se puede abrir desde otras pantallas: router.navigate('/egresos?vista=fijos')
+  // La vista se puede abrir desde otras pantallas: router.navigate('/egresos?vista=movimientos')
   const params = useLocalSearchParams<{ vista?: string }>();
   const view: View_ = isView(params.vista) ? params.vista : 'categorias';
   const setView = (next: View_) => router.setParams({ vista: next === 'categorias' ? undefined : next });
 
   const [period, setPeriod] = useState<Period>(currentPeriod);
-  const [modalKind, setModalKind] = useState<ExpenseKind | null>(null);
+  const [adding, setAdding] = useState(false);
   // Etapa 5 (#13): editar o eliminar un gasto tocando su fila
   const [editing, setEditing] = useState<EditableTransaction | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const { cards, categories, summary, handleCategoryCreated } = useExpenseDependencies();
-  const fixed = useFixedExpenses();
+  const { cards, categories, handleCategoryCreated } = useExpenseDependencies();
   const monthly = useMonthlyExpenses(period);
 
   // Lo que NekoAI registra (borradores confirmados) o se edita en otra pantalla aparece sin recargar
   const { refresh: refreshMonth } = monthly;
-  const { reload: reloadFixed } = fixed;
   useEffect(
-    () =>
-      onAppEvents([DRAFTS_CHANGED_EVENT, TRANSACTIONS_CHANGED_EVENT], () => {
-        refreshMonth();
-        reloadFixed();
-      }),
-    [refreshMonth, reloadFixed],
+    () => onAppEvents([DRAFTS_CHANGED_EVENT, TRANSACTIONS_CHANGED_EVENT], () => refreshMonth()),
+    [refreshMonth],
   );
 
-  // Gastos del mes + suscripciones activas (el backend aún no crea su movimiento mensual)
-  const monthTransactions = useMemo(
-    () => [...monthly.transactions, ...projectSubscriptions(fixed.expenses, period, monthly.transactions)],
-    [monthly.transactions, fixed.expenses, period],
-  );
+  // v2 (etapa 4): solo movimientos reales. Las suscripciones ya no se proyectan aquí: viven en Compromisos
+  // y su cobro llega con el estado de cuenta o la cartola (o con "Ya lo pagué").
+  const monthTransactions = monthly.transactions;
 
   const monthSummary = useMemo(
     () => calculateMonthSummary(monthTransactions, monthly.monthIncome),
     [monthTransactions, monthly.monthIncome],
   );
 
-  const handleAddFixed = async (payload: NewFixedExpense) => {
-    await fixed.addExpense(payload);
-    monthly.refresh(); // las cuotas/suscripciones nuevas también generan movimientos del mes
-  };
-
   const handleAddSingle = async (payload: NewSingleExpense) => {
     await createSingleExpense(payload);
     monthly.refresh();
   };
 
-  const handleDeleteFixed = async (expense: FixedExpense) => {
-    const ok = await confirm('Eliminar egreso', `¿Eliminar "${expense.name}" de tus cuotas y suscripciones?`, {
-      confirmText: 'Eliminar',
-    });
-    if (!ok) return;
-    try {
-      await fixed.removeExpense(expense);
-      monthly.refresh();
-    } catch (err) {
-      Alert.alert('Error', getErrorMessage(err, 'No se pudo eliminar el egreso. Inténtalo nuevamente.'));
-    }
-  };
+  // Enlaces antiguos a /egresos?vista=fijos
+  if (params.vista === 'fijos') return <Redirect href="/compromisos" />;
 
   return (
     <TransactionActionsContext.Provider value={setEditing}>
@@ -106,7 +79,7 @@ export default function ExpensesScreen() {
         refreshing={refreshing}
         onRefresh={async () => {
           setRefreshing(true);
-          await Promise.all([monthly.refresh(), fixed.reload()]);
+          await monthly.refresh();
           setRefreshing(false);
         }}
       >
@@ -118,19 +91,15 @@ export default function ExpensesScreen() {
             onChanged={() => {
               setEditing(null);
               monthly.refresh();
-              fixed.reload();
             }}
           />
         )}
 
         <AddExpenseModal
-          // Al abrir, el modal se reinicia en el tipo que corresponde a la vista (gasto o cuotas)
-          open={modalKind !== null}
+          open={adding}
           cards={cards}
           categories={categories}
-          initialKind={modalKind ?? 'single'}
-          onClose={() => setModalKind(null)}
-          onSubmit={handleAddFixed}
+          onClose={() => setAdding(false)}
           onSubmitSingle={handleAddSingle}
           onCategoryCreated={handleCategoryCreated}
         />
@@ -140,7 +109,7 @@ export default function ExpensesScreen() {
           subtitle="Todos tus gastos del mes, ordenados por categoría"
           actions={
             <ActionButton
-              onPress={() => setModalKind(view === 'fijos' ? 'installment' : 'single')}
+              onPress={() => setAdding(true)}
               icon={<Plus size={16} color={colors.white} />}
               label="Nuevo egreso"
             />
@@ -154,44 +123,32 @@ export default function ExpensesScreen() {
           tabs={[
             { value: 'categorias', label: 'Categorías', icon: <PieChart size={14} color={colors.neutral500} /> },
             { value: 'movimientos', label: 'Movimientos', icon: <LayoutList size={14} color={colors.neutral500} /> },
-            { value: 'fijos', label: 'Fijos', icon: <CalendarClock size={14} color={colors.neutral500} /> },
           ]}
         />
+        <Pressable onPress={() => router.push('/compromisos')} className="-mt-2 flex-row items-center gap-1.5 self-start" hitSlop={6}>
+          <CalendarClock size={14} color={colors.neutral500} />
+          <Text className="text-xs font-bold text-neutral-500">Cuotas y suscripciones: ver Compromisos</Text>
+        </Pressable>
 
-        {view === 'fijos' ? (
-          <FixedExpensesView
-            expenses={fixed.expenses}
-            cards={cards}
-            totalIncome={summary?.totalIncome ?? null}
-            isLoading={fixed.isLoading}
-            hasError={fixed.hasError}
-            deletingKey={fixed.deletingKey}
-            onReload={fixed.reload}
-            onDelete={handleDeleteFixed}
-            onAdd={() => setModalKind('installment')}
-          />
-        ) : (
-          <View className="gap-4">
-            {/* Las cuotas y suscripciones activas no dependen del mes */}
-            <View className="items-center">
-              <MonthSelector value={period} onChange={setPeriod} />
-            </View>
-            {!monthly.isLoading && !monthly.hasError && monthTransactions.length > 0 && (
-              <MonthSummaryCards summary={monthSummary} monthName={monthName(period)} />
-            )}
-            <AllExpensesView
-              // Remonta al cambiar de mes para limpiar filtros que ya no apliquen
-              key={`${period.year}-${period.month}`}
-              mode={view === 'movimientos' ? 'movements' : 'categories'}
-              transactions={monthTransactions}
-              isLoading={monthly.isLoading}
-              hasError={monthly.hasError}
-              periodLabel={monthLabel(period)}
-              onReload={monthly.reload}
-              onAdd={() => setModalKind('single')}
-            />
+        <View className="gap-4">
+          <View className="items-center">
+            <MonthSelector value={period} onChange={setPeriod} />
           </View>
-        )}
+          {!monthly.isLoading && !monthly.hasError && monthTransactions.length > 0 && (
+            <MonthSummaryCards summary={monthSummary} monthName={monthName(period)} />
+          )}
+          <AllExpensesView
+            // Remonta al cambiar de mes para limpiar filtros que ya no apliquen
+            key={`${period.year}-${period.month}`}
+            mode={view === 'movimientos' ? 'movements' : 'categories'}
+            transactions={monthTransactions}
+            isLoading={monthly.isLoading}
+            hasError={monthly.hasError}
+            periodLabel={monthLabel(period)}
+            onReload={monthly.reload}
+            onAdd={() => setAdding(true)}
+          />
+        </View>
       </Screen>
     </TransactionActionsContext.Provider>
   );

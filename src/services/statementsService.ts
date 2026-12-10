@@ -45,6 +45,10 @@ export interface StatementDraft {
   transactions: StatementTransaction[];
   /** Solo al analizar: cobros que parecen suscripciones; las marcadas se crean como egreso fijo al confirmar. */
   detectedSubscriptions?: DetectedSubscription[];
+  /** v2: pago mínimo, cupo total y cuotas de los próximos meses (van a la foto de la tarjeta). */
+  minimumDue?: number | null;
+  creditLimit?: number | null;
+  futureInstallments?: { year: number; month: number; amount: number }[] | null;
 }
 
 /** Resumen de un estado de cuenta guardado (respuesta de confirm/PUT y cada ítem del historial). */
@@ -98,6 +102,11 @@ const toPayload = (draft: StatementDraft) => {
       name: s.name.trim(),
       amount: Number(s.amount),
     })),
+    minimumDue: draft.minimumDue != null ? Number(draft.minimumDue) : null,
+    creditLimit: draft.creditLimit != null ? Number(draft.creditLimit) : null,
+    futureInstallments: draft.futureInstallments
+      ? draft.futureInstallments.map((f) => ({ ...f, amount: Number(f.amount) })).filter((f) => f.amount > 0)
+      : null,
   };
 };
 

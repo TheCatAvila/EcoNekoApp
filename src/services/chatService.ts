@@ -1,10 +1,11 @@
-import { request } from '../lib/apiClient';
+import { request, requestForm } from '../lib/apiClient';
 import type { AiDraft } from './aiDraftsService';
 import type { MessageAttachment } from './documentsService';
 
 /*
  * NekoAI (etapa 1): las conversaciones se guardan en el servidor.
  *   POST   /AiChat/ask                          { message, conversationId?, attachmentIds? }
+ *   POST   /AiChat/ask-audio                    multipart: audio (WAV), conversationId?, durationSeconds?
  *   GET    /AiChat/conversations                mis conversaciones (más recientes primero)
  *   GET    /AiChat/conversations/{id}/messages  mensajes en orden cronológico
  *   DELETE /AiChat/conversations/{id}
@@ -12,6 +13,15 @@ import type { MessageAttachment } from './documentsService';
  */
 
 export type MessageRole = 'user' | 'assistant';
+
+/** Mensaje enviado como nota de voz: el texto del mensaje es la transcripción (el audio no se guarda). */
+export interface VoiceNoteInfo {
+  /** Solo en notas recién grabadas: el servidor no guarda la duración. */
+  durationSeconds?: number;
+  status: 'sending' | 'sent' | 'failed';
+  /** Mensaje de error que se mostró al fallar (se quita al reintentar). */
+  errorMessageId?: string;
+}
 
 export interface ChatMessage {
   id: string;
@@ -24,6 +34,8 @@ export interface ChatMessage {
   drafts?: AiDraft[];
   /** Documentos que el usuario adjuntó a este mensaje (etapa 3). */
   attachments?: MessageAttachment[];
+  /** Si el usuario lo envió como nota de voz. */
+  voiceNote?: VoiceNoteInfo;
 }
 
 export interface SendChatMessageResponseDto {
@@ -35,6 +47,8 @@ export interface SendChatMessageResponseDto {
   userMessageId?: number;
   drafts?: AiDraft[];
   attachments?: MessageAttachment[];
+  /** Solo en notas de voz: lo que se entendió del audio. */
+  transcript?: string | null;
 }
 
 export interface ConversationSummary {
@@ -54,6 +68,7 @@ interface StoredMessageDto {
   createdAt: string;
   drafts?: AiDraft[];
   attachments?: MessageAttachment[];
+  isVoiceNote?: boolean;
 }
 
 const isSameDay = (a: Date, b: Date) =>
@@ -84,6 +99,16 @@ export const sendChatMessageApi = (message: string, conversationId: number | nul
     auth: true,
   });
 
+/** Nota de voz (WAV de hasta 30 s): el backend la transcribe y NekoAI responde igual que a un mensaje. */
+export function sendVoiceNoteApi(audio: Blob, conversationId: number | null, durationSeconds: number) {
+  const form = new FormData();
+  form.append('audio', audio, 'nota-de-voz.wav');
+  if (conversationId) form.append('conversationId', String(conversationId));
+  // Entero: el binding de formularios de .NET depende de la cultura del servidor para los decimales
+  form.append('durationSeconds', String(Math.ceil(durationSeconds)));
+  return requestForm<SendChatMessageResponseDto>('/AiChat/ask-audio', form);
+}
+
 export const getConversations = async (): Promise<ConversationSummary[]> =>
   (await request<ConversationSummary[]>('/AiChat/conversations', { auth: true })) ?? [];
 
@@ -100,6 +125,7 @@ export async function getConversationMessages(conversationId: number): Promise<C
     suggestedFollowUps: m.suggestedFollowUps?.length ? m.suggestedFollowUps : undefined,
     drafts: m.drafts?.length ? m.drafts : undefined,
     attachments: m.attachments?.length ? m.attachments : undefined,
+    voiceNote: m.isVoiceNote ? { status: 'sent' as const } : undefined,
   }));
 }
 

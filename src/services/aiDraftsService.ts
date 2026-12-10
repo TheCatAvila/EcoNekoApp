@@ -30,7 +30,8 @@ export type AiDraftType =
   | 'expectedIncome'
   | 'recurringIncomeChange'
   | 'entityDelete'
-  | 'balanceAdjustment';
+  | 'balanceSnapshot'
+  | 'commitmentPaid';
 export type AiDraftStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface ExpenseDraftPayload {
@@ -118,13 +119,23 @@ export interface StatementDraftPayload {
   emissionDate: string;
   dueDate: string;
   officialTotalBilled: number;
+  /** v2: pago mínimo (solo para avisar de los intereses). */
+  minimumDue?: number | null;
+  /** v2: cupo total leído del estado de cuenta. */
+  creditLimit?: number | null;
+  /** v2: cuotas de los próximos meses (sin el mes del estado de cuenta). */
+  futureInstallments?: { year: number; month: number; amount: number }[] | null;
   transactions: StatementDraftItem[];
   sourceFileName?: string | null;
   /** Cobros que parecen suscripciones: las marcadas se crean como egreso fijo al confirmar. */
   detectedSubscriptions?: DetectedSubscription[];
 }
 
-export type BatchItemKind = 'expense' | 'income' | 'refund' | 'cardPayment';
+/**
+ * v2: ownTransfer = traspaso entre tus cuentas (no es gasto ni ingreso);
+ * confirmIncome = el abono es un ingreso que esperabas (se marca "Ya lo recibí").
+ */
+export type BatchItemKind = 'expense' | 'income' | 'refund' | 'cardPayment' | 'ownTransfer' | 'confirmIncome';
 
 export interface BatchDraftItem {
   include: boolean;
@@ -139,6 +150,15 @@ export interface BatchDraftItem {
   creditAccountName?: string | null;
   possibleDuplicate: boolean;
   note?: string | null;
+  /** v2: 'in' = entra dinero a la cuenta de la cartola; 'out' = sale. */
+  direction?: 'in' | 'out' | null;
+  /** v2 (ownTransfer): la otra cuenta tuya. */
+  ownAccountId?: number | null;
+  ownAccountName?: string | null;
+  /** v2 (ownTransfer): el otro lado ya registrado, que se reclasifica como traspaso. */
+  matchedTransactionId?: number | null;
+  /** v2 (confirmIncome): el ingreso por recibir que se marca como recibido. */
+  pendingIncomeTransactionId?: number | null;
 }
 
 /** Movimientos de una cartola (etapa 3). */
@@ -147,6 +167,8 @@ export interface MovementBatchDraftPayload {
   accountName?: string | null;
   newAccount?: AccountDraftPayload | null;
   closingBalance?: number | null;
+  /** v2: día del saldo final. */
+  closingDate?: string | null;
   setBalanceToClosing: boolean;
   items: BatchDraftItem[];
   sourceFileName?: string | null;
@@ -197,6 +219,8 @@ export interface SubscriptionDraftPayload {
   categoryName?: string | null;
   /** Si se detectó en el historial: por qué (ej: "Se repite cada mes · se cobra desde agosto"). */
   detectedReason?: string | null;
+  /** v2 (etapa 6): 1 = suscripción, 2 = cuenta básica, 3 = arriendo, 4 = otro. */
+  kind?: number;
 }
 
 /** Compra en cuotas que ya se venía pagando. */
@@ -385,24 +409,6 @@ export interface EntityDeleteDraftPayload {
   note?: string | null;
 }
 
-// ---------------------------------------------------------------- Cuadrador
-
-/**
- * Ajuste que propone el cuadrador: dejar el saldo, cupo utilizado o deuda en newBalance.
- * isBaseline = no cambia el monto: lo fija como punto de partida. Si el saldo cambió desde que se preparó, no se aplica.
- */
-export interface BalanceAdjustmentDraftPayload {
-  accountId: number;
-  accountName: string;
-  accountKind: 'credit' | 'liquid' | 'loan';
-  /** "Cupo utilizado", "Saldo" o "Deuda". */
-  balanceLabel: string;
-  currentBalance: number;
-  newBalance: number;
-  isBaseline?: boolean;
-  reason?: string | null;
-}
-
 interface DraftBase {
   id: number;
   typeLabel: string;
@@ -439,7 +445,39 @@ export type AiDraft =
   | (DraftBase & { type: 'expectedIncome'; payload: ExpectedIncomeDraftPayload })
   | (DraftBase & { type: 'recurringIncomeChange'; payload: RecurringIncomeChangeDraftPayload })
   | (DraftBase & { type: 'entityDelete'; payload: EntityDeleteDraftPayload })
-  | (DraftBase & { type: 'balanceAdjustment'; payload: BalanceAdjustmentDraftPayload });
+  | (DraftBase & { type: 'balanceSnapshot'; payload: BalanceSnapshotDraftPayload })
+  | (DraftBase & { type: 'commitmentPaid'; payload: CommitmentPaidDraftPayload });
+
+/** v2: foto del saldo o cupo leída de una captura de la app del banco. */
+export interface BalanceSnapshotDraftPayload {
+  accountId: number;
+  accountName: string;
+  accountKind: 'credit' | 'money' | 'savings';
+  currentBalance: number;
+  balance: number;
+  creditLimit?: number | null;
+  amountDue?: number | null;
+  minimumDue?: number | null;
+  dueDate?: string | null;
+  effectiveDate: string;
+  sourceFileName?: string | null;
+  /** v2 (etapa 6): el usuario se lo dijo a NekoAI (no viene de una captura). */
+  fromChat?: boolean;
+}
+
+/** v2 (etapa 6): "Ya lo pagué" por chat o voz (lo mismo que el botón de Compromisos). */
+export interface CommitmentPaidDraftPayload {
+  source: 'subscription' | 'loan' | 'cheque';
+  commitmentId: number;
+  name: string;
+  kindLabel: string;
+  amount: number;
+  paidOn: string;
+  dueDate?: string | null;
+  sourceAccountId?: number | null;
+  sourceAccountName?: string | null;
+  isCardCharged: boolean;
+}
 
 /**
  * Corregir o eliminar un movimiento, eliminar otra cosa (cuenta, tarjeta, estado de cuenta...), cambiar el estado de
@@ -450,10 +488,18 @@ export const isChangeDraft = (
 ): draft is Extract<
   AiDraft,
   {
-    type: 'transactionEdit' | 'transactionDelete' | 'entityDelete' | 'chequeStatus' | 'recurringIncomeChange' | 'balanceAdjustment';
+    type:
+      | 'transactionEdit'
+      | 'transactionDelete'
+      | 'entityDelete'
+      | 'chequeStatus'
+      | 'recurringIncomeChange'
+      | 'balanceSnapshot'
+      | 'commitmentPaid';
   }
 > =>
-  draft.type === 'balanceAdjustment' ||
+  draft.type === 'balanceSnapshot' ||
+  draft.type === 'commitmentPaid' ||
   draft.type === 'transactionEdit' ||
   draft.type === 'transactionDelete' ||
   draft.type === 'entityDelete' ||
@@ -553,7 +599,15 @@ export const notifyDraftsChanged = () => emitAppEvent(DRAFTS_CHANGED_EVENT);
 /** Escucha los cambios de borradores. Devuelve la función para dejar de escuchar. */
 export const onDraftsChanged = (listener: () => void) => onAppEvent(DRAFTS_CHANGED_EVENT, listener);
 
-export const FREQUENCY_LABELS: Record<number, string> = { 1: 'Semanal', 2: 'Mensual', 3: 'Anual' };
+export const FREQUENCY_LABELS: Record<number, string> = { 1: 'Semanal', 2: 'Mensual', 3: 'Anual', 4: 'Una sola vez' };
+
+/** v2 (etapa 6): tipo de compromiso (CommitmentKind). */
+export const COMMITMENT_KIND_LABELS: Record<number, string> = {
+  1: 'Suscripción',
+  2: 'Cuenta básica',
+  3: 'Arriendo',
+  4: 'Otro',
+};
 
 export const LOAN_TYPE_LABELS: Record<number, string> = {
   1: 'Consumo',
@@ -564,6 +618,7 @@ export const LOAN_TYPE_LABELS: Record<number, string> = {
 
 /** "mensual", "cada 3 meses", "anual"... (igual que el resumen del servidor) */
 export function frequencyText(frequency: number, interval: number): string {
+  if (frequency === 4) return 'una sola vez';
   if (frequency === 1) return interval === 1 ? 'semanal' : `cada ${interval} semanas`;
   if (frequency === 3) return interval === 1 ? 'anual' : `cada ${interval} años`;
   if (interval === 1) return 'mensual';
@@ -577,6 +632,8 @@ export const BATCH_KIND_LABELS: Record<BatchItemKind, string> = {
   income: 'Ingreso',
   refund: 'Devolución',
   cardPayment: 'Pago de tarjeta',
+  ownTransfer: 'Entre tus cuentas',
+  confirmIncome: 'Ingreso esperado',
 };
 
 export const getDrafts = async (status: 'pending' | 'all' = 'pending'): Promise<AiDraft[]> =>

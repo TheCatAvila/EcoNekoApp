@@ -24,6 +24,10 @@ interface Bank {
   name: string;
 }
 
+/** Notas de voz: el gasto o ingreso puede venir sin cuenta y se destaca el campo. */
+const MISSING_ACCOUNT_HINT = 'Falta este dato: no se dijo en el audio.';
+const MISSING_BOX = 'rounded-xl border-2 border-amber-400';
+
 const isLiquid = (a: Account) => ['Checking', 'Prepaid', 'Cash'].includes(a.typeName);
 const isCredit = (a: Account) => a.typeName === 'CreditCard' || a.typeName === 'CreditLine';
 
@@ -239,21 +243,23 @@ export default function DraftEditorModal({ draft, onClose, onSubmit }: Props) {
             <>
               {amountField}
               {descriptionField}
-              <Field label="Cuenta o tarjeta">
-                <Select
-                  value={num('accountId') || ''}
-                  options={accountOptions(() => true)}
-                  placeholder="Selecciona una cuenta"
-                  onChange={(v) => {
-                    const account = accountById.get(Number(v));
-                    setForm((prev) => ({
-                      ...prev,
-                      accountId: Number(v),
-                      cardId: account?.cards.find((c) => c.isActive)?.id ?? null,
-                      installments: account && isCredit(account) ? prev.installments : 1,
-                    }));
-                  }}
-                />
+              <Field label="Cuenta o tarjeta" hint={num('accountId') ? undefined : MISSING_ACCOUNT_HINT}>
+                <View className={num('accountId') ? '' : MISSING_BOX}>
+                  <Select
+                    value={num('accountId') || ''}
+                    options={accountOptions(() => true)}
+                    placeholder="Selecciona una cuenta"
+                    onChange={(v) => {
+                      const account = accountById.get(Number(v));
+                      setForm((prev) => ({
+                        ...prev,
+                        accountId: Number(v),
+                        cardId: account?.cards.find((c) => c.isActive)?.id ?? null,
+                        installments: account && isCredit(account) ? prev.installments : 1,
+                      }));
+                    }}
+                  />
+                </View>
               </Field>
               {activeCards.length > 1 && (
                 <Field label="Tarjeta">
@@ -285,13 +291,15 @@ export default function DraftEditorModal({ draft, onClose, onSubmit }: Props) {
             <>
               {amountField}
               {descriptionField}
-              <Field label="Cuenta">
-                <Select
-                  value={num('accountId') || ''}
-                  options={accountOptions(isLiquid)}
-                  placeholder="Selecciona una cuenta"
-                  onChange={(v) => set('accountId', Number(v))}
-                />
+              <Field label="Cuenta" hint={num('accountId') ? undefined : MISSING_ACCOUNT_HINT}>
+                <View className={num('accountId') ? '' : MISSING_BOX}>
+                  <Select
+                    value={num('accountId') || ''}
+                    options={accountOptions(isLiquid)}
+                    placeholder="Selecciona una cuenta"
+                    onChange={(v) => set('accountId', Number(v))}
+                  />
+                </View>
               </Field>
               {categoryField}
               {dateField}

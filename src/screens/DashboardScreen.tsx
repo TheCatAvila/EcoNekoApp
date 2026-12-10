@@ -11,20 +11,26 @@ import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import NekoPageTip from '../components/neko/NekoPageTip';
 import AddIncomeModal from '../components/dashboard/AddIncomeModal';
-import DashboardHome from '../components/dashboard/DashboardHome';
+import SpendingGuideHome from '../components/guide/SpendingGuideHome';
+import PeriodSummaryCard from '../components/guide/PeriodSummaryCard';
+import OnboardingCard from '../components/habit/OnboardingCard';
+import NekoTipsPanel from '../components/habit/NekoTipsPanel';
+import { getHabitHome, type HabitHome } from '../services/habitService';
+import { formatGuideDate, getSpendingGuide, type SpendingGuide } from '../services/guideService';
 import { CallNekoCard } from '../components/neko/CallNeko';
 import { Screen } from '../components/ui/Screen';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ActionButton } from '../components/ui/buttons';
 import { LoadingView } from '../components/ui/feedback';
 import { colors } from '../components/ui/theme';
-import type { Account, DashboardHomeData } from '../types/finance';
+import type { Account } from '../types/finance';
 import type { User } from '../types/auth';
 
-const monthName = (month: number, year: number) => {
-  const name = new Date(year, month - 1, 1).toLocaleDateString('es-CL', { month: 'long' });
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${year}`;
-};
+// v2: el periodo va de sueldo a sueldo (o es el mes calendario si no hay un ingreso fijo)
+const periodSubtitle = (guide: SpendingGuide) =>
+  guide.period.isCalendarMonth
+    ? 'Tu mes en un vistazo'
+    : `Tu periodo: del ${formatGuideDate(guide.period.start)} al ${formatGuideDate(guide.period.end)}`;
 
 export default function DashboardScreen() {
   const { logout } = useAuth();
@@ -33,23 +39,31 @@ export default function DashboardScreen() {
 
   const [userData, setUserData] = useState<User | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [summary, setSummary] = useState<DashboardHomeData | null>(null);
+  const [summary, setSummary] = useState<SpendingGuide | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isAddIncomeModalOpen, setIsAddIncomeModalOpen] = useState(false);
   const [chartsKey, setChartsKey] = useState(0);
+  const [habit, setHabit] = useState<HabitHome | null>(null);
+
+  // v2 (etapa 5): guía y consejos de Neko. Va aparte: si falla, el resto del inicio se ve igual.
+  const fetchHabit = useCallback(() => {
+    getHabitHome()
+      .then(setHabit)
+      .catch(() => setHabit(null));
+  }, []);
+
+  useEffect(() => {
+    fetchHabit();
+  }, [fetchHabit, chartsKey]);
 
   const fetchDashboardData = useCallback(async () => {
     try {
-      const today = new Date();
-      const month = String(today.getMonth() + 1).padStart(2, '0');
-      const year = today.getFullYear();
-
       const [userResponse, accountsResponse, summaryResponse] = await Promise.all([
         request<User>('/Users/me', { auth: true }),
         request<Account[]>('/Accounts/me', { auth: true }),
-        request<DashboardHomeData>(`/Dashboard/home?month=${month}&year=${year}`, { auth: true }),
+        getSpendingGuide(),
       ]);
 
       setUserData(userResponse);
@@ -143,7 +157,7 @@ export default function DashboardScreen() {
         <View className="flex-1">
           <PageHeader
             title={`Hola, ${userData?.firstName ?? ''}`}
-            subtitle={summary ? `Resumen de ${monthName(summary.month, summary.year)}` : undefined}
+            subtitle={summary ? periodSubtitle(summary) : undefined}
             actions={
               <ActionButton
                 variant="green"
@@ -185,7 +199,21 @@ export default function DashboardScreen() {
       {/* Anotar por voz es lo más rápido: la llamada va arriba, antes de los números */}
       <CallNekoCard />
 
-      {summary && <DashboardHome data={summary} />}
+      {habit?.onboarding && <OnboardingCard onboarding={habit.onboarding} onChanged={fetchHabit} />}
+
+      {habit && <NekoTipsPanel habit={habit} onChanged={fetchHabit} />}
+
+      {summary && (
+        <SpendingGuideHome
+          guide={summary}
+          onChanged={() => {
+            fetchDashboardData();
+            setChartsKey((k) => k + 1);
+          }}
+        />
+      )}
+
+      <PeriodSummaryCard refreshKey={chartsKey} />
 
       <DashboardCharts refreshKey={chartsKey} />
     </Screen>

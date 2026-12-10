@@ -37,6 +37,9 @@ interface Props {
   onSubmit: (payload: StatementDraftPayload | MovementBatchDraftPayload) => Promise<unknown>;
 }
 
+/** Tipos de movimiento de cartola que no llevan categoría (no son gasto ni ingreso nuevo). */
+const noCategory = (kind: BatchItemKind) => kind === 'cardPayment' || kind === 'ownTransfer' || kind === 'confirmIncome';
+
 /** Copia profunda (structuredClone no está garantizado en Hermes). */
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -79,6 +82,15 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
     [accounts],
   );
 
+  // v2: cuentas tuyas para los traspasos propios (dinero y ahorro, sin la de la cartola)
+  const ownAccounts = useMemo(
+    () =>
+      accounts.filter(
+        (a) => ['Checking', 'Prepaid', 'Cash', 'Savings'].includes(a.typeName) && a.id !== (batch?.accountId ?? -1),
+      ),
+    [accounts, batch?.accountId],
+  );
+
   const toOptions = (list: CategoryItem[]) => list.map((c) => ({ value: c.id, label: c.name }));
 
   // ------------------------------------------------------------ cuenta nueva
@@ -106,7 +118,32 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
 
   const included = batch?.items.filter((i) => i.include) ?? [];
   const batchOut = included.filter((i) => i.kind === 'expense' || i.kind === 'cardPayment').reduce((s, i) => s + i.amount, 0);
-  const batchIn = included.filter((i) => i.kind === 'income' || i.kind === 'refund').reduce((s, i) => s + i.amount, 0);
+  const batchIn = included
+    .filter((i) => i.kind === 'income' || i.kind === 'refund' || i.kind === 'confirmIncome')
+    .reduce((s, i) => s + i.amount, 0);
+  const batchOwn = included.filter((i) => i.kind === 'ownTransfer').length;
+
+  /** v2: "Es una cuenta mía": el movimiento pasa a ser un traspaso propio (no es gasto ni ingreso). */
+  const markAsOwn = (index: number, item: BatchDraftItem) =>
+    setBatchItem(index, {
+      kind: 'ownTransfer',
+      include: true,
+      categoryId: null,
+      direction: item.direction ?? (item.kind === 'income' || item.kind === 'refund' ? 'in' : 'out'),
+      ownAccountId: ownAccounts.length === 1 ? ownAccounts[0].id : item.ownAccountId ?? null,
+      note: 'Traspaso entre tus cuentas: no cuenta como gasto ni ingreso.',
+    });
+
+  const changeKind = (index: number, item: BatchDraftItem, kind: BatchItemKind) =>
+    kind === 'ownTransfer'
+      ? markAsOwn(index, item)
+      : setBatchItem(index, {
+          kind,
+          categoryId: null,
+          ownAccountId: null,
+          matchedTransactionId: null,
+          direction: item.direction ?? (kind === 'income' || kind === 'refund' ? 'in' : 'out'),
+        });
 
   const categoriesFor = (kind: BatchItemKind) => (kind === 'income' ? incomeCategories : expenseCategories);
 
@@ -157,11 +194,15 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
         items: batch.items.map((i) => ({
           ...i,
           amount: Number(i.amount) || 0,
-          categoryId: i.kind === 'cardPayment' ? null : i.categoryId ?? null,
-          categoryName: i.kind === 'cardPayment' ? null : categoryName(categoriesFor(i.kind), i.categoryId),
+          categoryId: noCategory(i.kind) ? null : i.categoryId ?? null,
+          categoryName: noCategory(i.kind) ? null : categoryName(categoriesFor(i.kind), i.categoryId),
           creditAccountId: i.kind === 'cardPayment' ? i.creditAccountId ?? null : null,
           creditAccountName:
             i.kind === 'cardPayment' ? creditAccounts.find((a) => a.id === i.creditAccountId)?.name ?? null : null,
+          ownAccountId: i.kind === 'ownTransfer' ? i.ownAccountId ?? null : null,
+          ownAccountName: i.kind === 'ownTransfer' ? ownAccounts.find((a) => a.id === i.ownAccountId)?.name ?? null : null,
+          matchedTransactionId: i.kind === 'ownTransfer' ? i.matchedTransactionId ?? null : null,
+          pendingIncomeTransactionId: i.kind === 'confirmIncome' ? i.pendingIncomeTransactionId ?? null : null,
         })),
       };
     } else {
@@ -345,6 +386,45 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
                 </View>
               )}
 
+              {/* v2: pago mínimo y cuotas de los próximos meses (van a la foto de la tarjeta) */}
+              <Field label="Pago mínimo" hint="Solo para avisarte de los intereses.">
+                <NumericValueInput
+                  value={statement.minimumDue ?? null}
+                  onChangeValue={(minimumDue) => setStatement({ ...statement, minimumDue })}
+                  onClear={() => setStatement({ ...statement, minimumDue: null })}
+                />
+              </Field>
+              <View>
+                <Text className="mb-1 text-sm font-bold text-neutral-700">Cuotas de los próximos meses</Text>
+                {statement.futureInstallments && statement.futureInstallments.length > 0 ? (
+                  <View className="flex-row flex-wrap gap-2">
+                    {statement.futureInstallments.map((f, i) => (
+                      <View key={`${f.year}-${f.month}`} className="flex-row items-center gap-1.5">
+                        <Text className="w-14 text-xs text-neutral-600">
+                          {new Date(f.year, f.month - 1, 1).toLocaleDateString('es-CL', { month: 'short', year: '2-digit' })}
+                        </Text>
+                        <View className="w-28">
+                          <NumericValueInput
+                            value={f.amount}
+                            className="py-2 text-xs"
+                            onChangeValue={(amount) =>
+                              setStatement({
+                                ...statement,
+                                futureInstallments: (statement.futureInstallments ?? []).map((x, j) => (j === i ? { ...x, amount } : x)),
+                              })
+                            }
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text className="text-xs text-neutral-500">
+                    No encontramos la tabla de cuotas en el documento: las calculamos con las compras en cuotas.
+                  </Text>
+                )}
+              </View>
+
               <View className="gap-2">
                 <View className="flex-row items-center justify-between">
                   <Text className="text-sm font-bold text-neutral-700">Movimientos ({statement.transactions.length})</Text>
@@ -421,11 +501,11 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
                   <Checkbox
                     checked={batch.setBalanceToClosing}
                     onChange={(checked) => setBatch({ ...batch, setBalanceToClosing: checked })}
-                    label={`Dejar la cuenta con el saldo de la cartola (${formatCLP(batch.closingBalance)})`}
+                    label={`Dejar la cuenta al día con el saldo final (${formatCLP(batch.closingBalance)})`}
                     labelClassName="text-sm font-bold text-neutral-800"
                   />
                   <Text className="pl-7 text-xs text-neutral-500">
-                    Recomendado si la cartola es reciente: corrige cualquier diferencia con el saldo real del banco.
+                    Es lo que dice tu banco: EcoNeko queda igual, sin nada que cuadrar.
                   </Text>
                 </View>
               )}
@@ -436,6 +516,7 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
                 </Text>
                 <Text className="text-xs text-neutral-500">
                   Cargos {formatCLP(batchOut)} · Abonos {formatCLP(batchIn)}
+                  {batchOwn > 0 ? ` · ${batchOwn} entre tus cuentas` : ''}
                 </Text>
                 {batch.items.map((item, index) => (
                   <View
@@ -460,6 +541,11 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
                         {item.note}
                       </Text>
                     )}
+                    {(item.kind === 'expense' || item.kind === 'income') && (
+                      <Pressable onPress={() => markAsOwn(index, item)} hitSlop={6} className="self-start">
+                        <Text className="text-[11px] font-bold text-blue-700">Es una cuenta mía</Text>
+                      </Pressable>
+                    )}
                     <View className="flex-row gap-2">
                       <View className="flex-1">
                         <DateField value={item.date} onChange={(date) => setBatchItem(index, { date })} />
@@ -468,7 +554,13 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
                         <NumericValueInput
                           value={item.amount}
                           onChangeValue={(amount) => setBatchItem(index, { amount })}
-                          className={item.kind === 'income' || item.kind === 'refund' ? 'text-green-700' : ''}
+                          className={
+                            item.kind === 'income' || item.kind === 'refund' || item.kind === 'confirmIncome'
+                              ? 'text-green-700'
+                              : item.kind === 'ownTransfer'
+                                ? 'text-blue-700'
+                                : ''
+                          }
                         />
                       </View>
                     </View>
@@ -476,15 +568,24 @@ export default function DocumentDraftEditor({ draft, onClose, onSubmit }: Props)
                       <View className="flex-1">
                         <Select
                           value={item.kind}
-                          options={Object.entries(BATCH_KIND_LABELS).map(([value, label]) => ({
-                            value: value as BatchItemKind,
-                            label,
-                          }))}
-                          onChange={(v) => v && setBatchItem(index, { kind: v as BatchItemKind, categoryId: null })}
+                          options={Object.entries(BATCH_KIND_LABELS)
+                            // "Ingreso esperado" solo aparece cuando NekoAI lo emparejó con un ingreso por recibir
+                            .filter(([value]) => value !== 'confirmIncome' || item.kind === 'confirmIncome')
+                            .map(([value, label]) => ({ value: value as BatchItemKind, label }))}
+                          onChange={(v) => v && changeKind(index, item, v as BatchItemKind)}
                         />
                       </View>
                       <View className="flex-1">
-                        {item.kind === 'cardPayment' ? (
+                        {item.kind === 'confirmIncome' ? (
+                          <Text className="py-3 text-[11px] font-semibold text-green-700">Se marca como recibido</Text>
+                        ) : item.kind === 'ownTransfer' ? (
+                          <Select
+                            value={item.ownAccountId ?? ''}
+                            options={ownAccounts.map((a) => ({ value: a.id, label: a.name }))}
+                            placeholder={item.direction === 'in' ? '¿Desde qué cuenta tuya?' : '¿A qué cuenta tuya?'}
+                            onChange={(v) => setBatchItem(index, { ownAccountId: v === '' ? null : Number(v), matchedTransactionId: null })}
+                          />
+                        ) : item.kind === 'cardPayment' ? (
                           <Select
                             value={item.creditAccountId ?? ''}
                             options={creditAccounts.map((a) => ({ value: a.id, label: a.name }))}

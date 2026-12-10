@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Plus,
   Repeat,
+  Star,
   Trash2,
   TrendingUp,
   Wallet,
@@ -25,6 +26,7 @@ import {
   getMonthlyIncomes,
   getRecurringIncomes,
   scheduleRecurringAmount,
+  setRecurringIncomeRole,
   type IncomeTransaction,
   type RecurringIncome,
   type ScheduledAmount,
@@ -35,7 +37,7 @@ import { useNekoChat } from '../context/NekoChatContext';
 import TransactionEditModal, { type EditableTransaction } from '../components/transactions/TransactionEditModal';
 import { ModalSheet } from '../components/ui/ModalSheet';
 import { DarkButton } from '../components/ui/buttons';
-import { DateField, ErrorNote, Field, NumberInput } from '../components/ui/form';
+import { Checkbox, DateField, ErrorNote, Field, NumberInput } from '../components/ui/form';
 import AddIncomeModal, { type IncomeMode } from '../components/dashboard/AddIncomeModal';
 import { Screen } from '../components/ui/Screen';
 import NekoPageTip from '../components/neko/NekoPageTip';
@@ -271,6 +273,27 @@ export default function IncomesScreen() {
       Alert.alert('Error', 'No se pudo eliminar el ingreso fijo. Inténtalo nuevamente.');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  // v2: ingreso principal (marca el periodo "de sueldo a sueldo") y variable (boletas, turnos)
+  const [roleSavingId, setRoleSavingId] = useState<number | null>(null);
+  const hasExplicitPrimary = recurring.some((r) => r.isPrimary);
+  // Sin uno marcado, el inicio usa el ingreso fijo (no variable) más grande
+  const defaultPrimaryId = hasExplicitPrimary
+    ? null
+    : ([...recurring].filter((r) => !r.isVariable).sort((a, b) => b.amount - a.amount)[0] ??
+        [...recurring].sort((a, b) => b.amount - a.amount)[0])?.id ?? null;
+
+  const handleSetRole = async (item: RecurringIncome, role: { isPrimary?: boolean; isVariable?: boolean }) => {
+    setRoleSavingId(item.id);
+    try {
+      await setRecurringIncomeRole(item.id, role);
+      await fetchData();
+    } catch {
+      Alert.alert('Error', 'No se pudo actualizar el ingreso. Inténtalo nuevamente.');
+    } finally {
+      setRoleSavingId(null);
     }
   };
 
@@ -554,9 +577,22 @@ export default function IncomesScreen() {
                   <View key={item.id} className={`px-1 py-3 ${index > 0 ? 'border-t border-neutral-100' : ''}`}>
                     <View className="flex-row items-center justify-between gap-3">
                       <View className="flex-1">
-                        <Text numberOfLines={1} className="text-sm font-bold text-neutral-900">
-                          {item.description}
-                        </Text>
+                        <View className="flex-row flex-wrap items-center gap-1.5">
+                          <Text numberOfLines={1} className="shrink text-sm font-bold text-neutral-900">
+                            {item.description}
+                          </Text>
+                          {(item.isPrimary || item.id === defaultPrimaryId) && (
+                            <View className="flex-row items-center gap-0.5 rounded-md bg-yellow-100 px-1.5 py-0.5">
+                              <Star size={10} color={colors.amber800} />
+                              <Text className="text-[10px] font-bold text-yellow-800">Principal</Text>
+                            </View>
+                          )}
+                          {item.isVariable && (
+                            <View className="rounded-md bg-blue-50 px-1.5 py-0.5">
+                              <Text className="text-[10px] font-bold text-blue-700">Variable</Text>
+                            </View>
+                          )}
+                        </View>
                         <Text numberOfLines={1} className="text-xs text-neutral-500">
                           {frequencyLabel(item)}
                           {item.accountName ? ` · ${item.accountName}` : ''}
@@ -609,9 +645,31 @@ export default function IncomesScreen() {
                         ))}
                       </View>
                     )}
-                    <Pressable onPress={() => setScheduling(item)} hitSlop={6} className="mt-1.5 self-start">
-                      <Text className="text-xs font-bold text-green-700">Programar cambio de monto</Text>
-                    </Pressable>
+                    <View className="mt-1.5 flex-row flex-wrap items-center gap-x-4 gap-y-2">
+                      <Pressable onPress={() => setScheduling(item)} hitSlop={6}>
+                        <Text className="text-xs font-bold text-green-700">Programar cambio de monto</Text>
+                      </Pressable>
+                      {!item.isPrimary && (
+                        <Pressable
+                          onPress={() => handleSetRole(item, { isPrimary: true })}
+                          disabled={roleSavingId === item.id}
+                          hitSlop={6}
+                          accessibilityHint="Tu periodo irá de un pago de este ingreso al siguiente"
+                        >
+                          <Text className={`text-xs font-bold text-yellow-700 ${roleSavingId === item.id ? 'opacity-50' : ''}`}>
+                            {item.id === defaultPrimaryId ? 'Confirmar como principal' : 'Marcar como principal'}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                    <View className={`mt-2 ${roleSavingId === item.id ? 'opacity-50' : ''}`}>
+                      <Checkbox
+                        checked={item.isVariable}
+                        onChange={(checked) => roleSavingId !== item.id && handleSetRole(item, { isVariable: checked })}
+                        label="El monto varía (boletas, turnos)"
+                        labelClassName="text-xs text-neutral-600"
+                      />
+                    </View>
                   </View>
                 ))}
               </View>

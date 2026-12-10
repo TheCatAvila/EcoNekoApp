@@ -12,6 +12,8 @@ export interface MonthlyFlowPoint {
   income: number;
   expense: number;
   balance: number;
+  /** v2: parte de lo gastado que no está anotada. */
+  unclassified: number;
   incomplete: boolean;
 }
 
@@ -70,6 +72,7 @@ export function buildMonthlyFlow(
       income,
       expense,
       balance: income - expense,
+      unclassified: total?.unclassified ?? 0,
       incomplete: total ? false : m.failed,
     };
   });

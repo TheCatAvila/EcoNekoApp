@@ -3,12 +3,11 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { PanelLeftOpen, ShieldCheck, SquarePen, X } from 'lucide-react-native';
-import { request } from '../lib/apiClient';
 import { formatCLP } from '../lib/currency';
 import { onAppEvent } from '../lib/events';
 import { useNekoChat } from '../context/NekoChatContext';
 import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
-import type { DashboardHomeData } from '../types/finance';
+import { getPeriodSummary, type PeriodSummary } from '../services/guideService';
 import NekoConversation from '../components/neko/NekoConversation';
 import NekoComposer from '../components/neko/NekoComposer';
 import NekoWelcome from '../components/neko/NekoWelcome';
@@ -18,15 +17,13 @@ import CreditsBar from '../components/credits/CreditsBar';
 import { Screen } from '../components/ui/Screen';
 import { colors } from '../components/ui/theme';
 
-/** Resumen chico del mes (mismas cifras del inicio), al pie del historial. */
+/** v2 (etapa 4): resumen chico del periodo ("Ganaste, gastaste"), con las cifras del inicio, al pie del historial. */
 function MonthSummary({ onOpenDashboard }: { onOpenDashboard: () => void }) {
-  const [data, setData] = useState<DashboardHomeData | null>(null);
+  const [data, setData] = useState<PeriodSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
-    const today = new Date();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    request<DashboardHomeData>(`/Dashboard/home?month=${month}&year=${today.getFullYear()}`, { auth: true })
+    getPeriodSummary()
       .then(setData)
       .catch(() => undefined)
       .finally(() => setLoading(false));
@@ -38,7 +35,6 @@ function MonthSummary({ onOpenDashboard }: { onOpenDashboard: () => void }) {
     return onAppEvent(DRAFTS_CHANGED_EVENT, load);
   }, [load]);
 
-  const monthName = new Date().toLocaleDateString('es-CL', { month: 'long' });
   const cell = (label: string, value: string, className: string) => (
     <View className="w-1/2 py-1">
       <Text className="text-[10px] text-neutral-400">{label}</Text>
@@ -49,7 +45,9 @@ function MonthSummary({ onOpenDashboard }: { onOpenDashboard: () => void }) {
   return (
     <View className="gap-2 rounded-2xl border border-neutral-200/80 bg-white p-3.5">
       <View className="flex-row items-center justify-between">
-        <Text className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Tu {monthName}</Text>
+        <Text className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+          {data?.isCalendarMonth === false ? 'Tu periodo' : 'Tu mes'}
+        </Text>
         <Pressable onPress={onOpenDashboard} hitSlop={6}>
           <Text className="text-[11px] font-semibold text-neutral-500">Ver detalle</Text>
         </Pressable>
@@ -62,14 +60,10 @@ function MonthSummary({ onOpenDashboard }: { onOpenDashboard: () => void }) {
         <Text className="text-xs text-neutral-400">No pudimos cargar el resumen.</Text>
       ) : (
         <View className="flex-row flex-wrap">
-          {cell('Gastado', formatCLP(data.totalMonthlyExpenses), 'text-red-600')}
-          {cell('Ingresos', formatCLP(data.totalMonthlyIncome), 'text-green-600')}
-          {cell(
-            'Liquidez segura',
-            formatCLP(data.safeToSpend.safeLiquidBalance),
-            data.safeToSpend.safeLiquidBalance < 0 ? 'text-red-600' : 'text-neutral-900',
-          )}
-          {cell('Facturado por pagar', formatCLP(data.safeToSpend.unpaidBilledStatements), 'text-amber-600')}
+          {cell('Ganaste', formatCLP(data.earned), 'text-green-600')}
+          {cell('Gastaste', formatCLP(data.spent), 'text-red-600')}
+          {cell(data.saved >= 0 ? 'Vas arriba' : 'Te faltó', formatCLP(Math.abs(data.saved)), data.saved < 0 ? 'text-orange-600' : 'text-neutral-900')}
+          {cell('Sin clasificar', formatCLP(data.unclassified), 'text-neutral-500')}
         </View>
       )}
     </View>
