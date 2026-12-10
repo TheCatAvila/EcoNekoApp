@@ -8,6 +8,7 @@ import type { MessageAttachment } from '../../services/documentsService';
 import { formatVoiceDuration } from '../../lib/voice/voiceNote';
 import DraftCard from '../ai/DraftCard';
 import ConfirmAllDrafts from '../ai/ConfirmAllDrafts';
+import AiUiCards from '../ai/AiUiCards';
 import FormattedMessage from './FormattedMessage';
 import NekoAvatar from './NekoAvatar';
 import { colors } from '../ui/theme';
@@ -135,6 +136,8 @@ function AssistantMessage({ msg, isLast }: { msg: ChatMessage; isLast: boolean }
       <NekoAvatar />
       <View className="flex-1 gap-3 pt-0.5">
         <FormattedMessage content={msg.content} />
+
+        {msg.cards && msg.cards.length > 0 && <AiUiCards cards={msg.cards} />}
 
         {msg.drafts && msg.drafts.length > 0 && (
           <View className="gap-2">

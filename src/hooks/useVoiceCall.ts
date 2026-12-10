@@ -10,6 +10,7 @@ import {
 import { API_ERROR_CODES, CREDITS_CHANGED_EVENT } from '../lib/apiClient';
 import { emitAppEvent } from '../lib/events';
 import type { AiDraft } from '../services/aiDraftsService';
+import type { AiUiCard } from '../services/chatService';
 
 /*
  * Estado de una llamada con NekoAI (port de la web): conexión, micrófono, audio de respuesta,
@@ -42,6 +43,8 @@ export interface VoiceCallSummary {
   conversationId: number | null;
   reason: VoiceEndReason;
   drafts: AiDraft[];
+  /** Tarjetas que NekoAI dejó en pantalla durante la llamada (p. ej. datos de transferencia). */
+  cards: AiUiCard[];
   seconds: number;
 }
 
@@ -63,6 +66,7 @@ export function useVoiceCall() {
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [toolName, setToolName] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<AiDraft[]>([]);
+  const [cards, setCards] = useState<AiUiCard[]>([]);
   const [summary, setSummary] = useState<VoiceCallSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -87,6 +91,7 @@ export function useVoiceCall() {
   const finishedRef = useRef(false);
   const toolRef = useRef<string | null>(null);
   const draftsRef = useRef<AiDraft[]>([]);
+  const cardsRef = useRef<AiUiCard[]>([]);
   /** Gemini ya está listo: recién ahí se envía el audio del micrófono. */
   const readyRef = useRef(false);
   /** Cada llamada tiene su número: las respuestas tardías de un intento anterior se ignoran. */
@@ -121,7 +126,7 @@ export function useVoiceCall() {
 
   /** Cierra todo y deja la llamada como terminada (con o sin resumen del servidor). */
   const finish = useCallback(
-    async (result: Omit<VoiceCallSummary, 'seconds'> | null, failure?: string) => {
+    async (result: (Omit<VoiceCallSummary, 'seconds' | 'cards'> & { cards?: AiUiCard[] }) | null, failure?: string) => {
       if (finishedRef.current) return;
       finishedRef.current = true;
       activeRef.current = false;
@@ -154,6 +159,7 @@ export function useVoiceCall() {
         conversationId: result?.conversationId ?? null,
         reason: result?.reason ?? 'disconnected',
         drafts: result?.drafts ?? draftsRef.current,
+        cards: result?.cards?.length ? result.cards : cardsRef.current,
         seconds: secondsSoFar(),
       });
       setStatus('ended');
@@ -204,6 +210,10 @@ export function useVoiceCall() {
           draftsRef.current = [...draftsRef.current, ...message.drafts];
           setDrafts(draftsRef.current);
           break;
+        case 'cards':
+          cardsRef.current = [...cardsRef.current, ...message.cards];
+          setCards(cardsRef.current);
+          break;
 
         case 'interrupted':
           ignoreAudioRef.current = false;
@@ -248,7 +258,7 @@ export function useVoiceCall() {
           break;
 
         case 'summary':
-          finish({ conversationId: message.conversationId, reason: message.reason, drafts: message.drafts });
+          finish({ conversationId: message.conversationId, reason: message.reason, drafts: message.drafts, cards: message.cards });
           break;
       }
     },
@@ -270,10 +280,12 @@ export function useVoiceCall() {
     mutedRef.current = false;
     toolRef.current = null;
     draftsRef.current = [];
+    cardsRef.current = [];
     startedAtRef.current = null;
     setMuted(false);
     setLines([]);
     setDrafts([]);
+    setCards([]);
     setSummary(null);
     setError(null);
     setWarning(null);
@@ -425,6 +437,7 @@ export function useVoiceCall() {
     lines,
     toolName,
     drafts,
+    cards,
     summary,
     error,
     warning,

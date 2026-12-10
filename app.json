@@ -5,6 +5,7 @@
     "scheme": "econeko",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -15,6 +16,10 @@
     },
     "android": {
       "package": "com.thecatavila.econeko",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",

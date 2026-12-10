@@ -55,6 +55,7 @@ export default function LoginScreen() {
     <AuthLayout
       title="EcoNeko"
       subtitle="Tu gestor financiero inteligente"
+      showHero
       footer={
         <FooterLink
           text="¿Aún no tienes cuenta?"

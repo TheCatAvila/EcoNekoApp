@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
-import { ArrowLeft, Cat } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import { Screen } from '../ui/Screen';
 import { Gradient } from '../ui/Gradient';
 import { brandGradient, colors } from '../ui/theme';
+import { EcoNekoLogo, NekoIllustration } from '../brand/Brand';
 
 interface AuthLayoutProps {
   title: string;
@@ -12,6 +13,8 @@ interface AuthLayoutProps {
   /** null = sin enlace para volver (pantalla de login, que es la inicial). */
   backTo?: { to: Href; label: string } | null;
   footer?: ReactNode;
+  /** Neko saludando sobre la tarjeta (pantalla de inicio de sesión). */
+  showHero?: boolean;
   children: ReactNode;
 }
 
@@ -20,6 +23,7 @@ export default function AuthLayout({
   subtitle,
   backTo = null,
   footer,
+  showHero = false,
   children,
 }: AuthLayoutProps) {
   const goBack = () => {
@@ -38,6 +42,12 @@ export default function AuthLayout({
           </Pressable>
         )}
 
+        {showHero && (
+          <View className="-mb-3 items-center">
+            <NekoIllustration name="hero" height={150} />
+          </View>
+        )}
+
         <View className="overflow-hidden rounded-3xl border border-neutral-100 bg-white shadow-xl">
           {/* Cabecera */}
           <View className="relative bg-neutral-900 p-8">
@@ -48,16 +58,9 @@ export default function AuthLayout({
               className="absolute left-0 right-0 top-0 h-1"
             />
 
-            <Gradient
-              colors={brandGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              className="h-14 w-14 self-center rounded-2xl p-0.5"
-            >
-              <View className="flex-1 items-center justify-center rounded-2xl bg-neutral-900">
-                <Cat size={28} color={colors.yellow400} strokeWidth={1.5} />
-              </View>
-            </Gradient>
+            <View className="h-20 w-20 items-center justify-center self-center rounded-3xl bg-white p-1.5">
+              <EcoNekoLogo size={68} />
+            </View>
 
             <Text className="mt-4 text-center text-2xl font-black tracking-wide text-white">
               {title}

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
-import { Inbox, Phone, Sparkles } from 'lucide-react-native';
+import { Inbox, Phone } from 'lucide-react-native';
 import { ModalSheet } from '../ui/ModalSheet';
 import { colors } from '../ui/theme';
 import DraftCard from './DraftCard';
 import DocumentQuestionCard from './DocumentQuestionCard';
 import ConfirmAllDrafts from './ConfirmAllDrafts';
+import { NekoIllustration } from '../brand/Brand';
 import { DRAFTS_CHANGED_EVENT, getDrafts, getPendingDraftsCount, type AiDraft } from '../../services/aiDraftsService';
 import {
   DOCUMENTS_CHANGED_EVENT,
@@ -187,8 +188,8 @@ export default function DraftsInbox() {
             </Pressable>
           </View>
         ) : drafts.length === 0 && questions.length === 0 ? (
-          <View className="items-center py-8">
-            <Sparkles size={32} color={colors.amber400} />
+          <View className="items-center py-6">
+            <NekoIllustration name="ok" height={110} />
             <Text className="mt-3 text-sm font-bold text-neutral-700">No tienes borradores pendientes</Text>
             <Text className="mt-1 text-center text-xs text-neutral-500">
               Pídele a NekoAI que anote un gasto o adjúntale un estado de cuenta, una cartola o una boleta.

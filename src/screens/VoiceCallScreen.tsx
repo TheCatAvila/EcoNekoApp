@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, Easing, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
-import { AlertCircle, Cat, CheckCircle2, Mic, MicOff, Phone, PhoneOff, Sparkles } from 'lucide-react-native';
+import { AlertCircle, CheckCircle2, Landmark, Mic, MicOff, Phone, PhoneOff, Sparkles } from 'lucide-react-native';
 import { useVoiceCall, type VoiceCallStatus, type VoiceCallSummary } from '../hooks/useVoiceCall';
 import { VOICE_CALL_ENDED_EVENT, toolStatusLabel } from '../services/voiceService';
 import { emitAppEvent } from '../lib/events';
@@ -11,6 +11,9 @@ import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
 import DraftCard from '../components/ai/DraftCard';
 import { markDraftsInboxShown } from '../components/ai/DraftsInbox';
 import { Gradient } from '../components/ui/Gradient';
+import { ModalSheet } from '../components/ui/ModalSheet';
+import AiUiCards from '../components/ai/AiUiCards';
+import { NekoFace, NekoIllustration } from '../components/brand/Brand';
 import { brandGradient, colors } from '../components/ui/theme';
 
 interface Props {
@@ -39,6 +42,17 @@ export default function VoiceCallScreen({ onClose }: Props) {
   const call = useVoiceCall();
   const { status, summary, start, hangUp } = call;
   const scrollRef = useRef<ScrollView>(null);
+
+  // Datos de transferencia que NekoAI dejó "en pantalla": se abren solos al llegar y se pueden volver a abrir
+  const [cardsOpen, setCardsOpen] = useState(false);
+  const seenCards = useRef(0);
+  useEffect(() => {
+    if (call.cards.length > seenCards.current) {
+      seenCards.current = call.cards.length;
+      setCardsOpen(true);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    }
+  }, [call.cards.length]);
 
   useEffect(() => {
     // Los borradores de esta llamada se revisan aquí: la bandeja no se abre sola encima
@@ -156,6 +170,18 @@ export default function VoiceCallScreen({ onClose }: Props) {
                 ))}
               </ScrollView>
 
+              {/* Datos que NekoAI dejó en pantalla (Gemini no los ve): se vuelven a abrir desde aquí */}
+              {call.cards.length > 0 && (
+                <Pressable
+                  onPress={() => setCardsOpen(true)}
+                  accessibilityRole="button"
+                  className="mt-4 flex-row items-center gap-2 rounded-full bg-green-500/15 px-4 py-2 active:bg-green-500/25"
+                >
+                  <Landmark size={16} color={colors.green400} />
+                  <Text className="text-sm font-bold text-green-300">Ver tus datos de transferencia</Text>
+                </Pressable>
+              )}
+
               {/* Borradores que NekoAI dejó durante la llamada */}
               {call.drafts.length > 0 && (
                 <View className="mt-4 w-full flex-row flex-wrap justify-center gap-2">
@@ -200,6 +226,16 @@ export default function VoiceCallScreen({ onClose }: Props) {
           </>
         )}
       </SafeAreaView>
+
+      <ModalSheet open={cardsOpen && status !== 'ended'} onClose={() => setCardsOpen(false)}>
+        <View className="gap-4">
+          <View className="pr-8">
+            <Text className="text-lg font-bold text-neutral-900">Tus datos de transferencia</Text>
+            <Text className="text-xs text-neutral-500">Cópialos o compártelos sin cortar la llamada.</Text>
+          </View>
+          <AiUiCards cards={call.cards} />
+        </View>
+      </ModalSheet>
     </View>
   );
 }
@@ -238,11 +274,12 @@ function CatAvatar({ status, level, muted }: { status: VoiceCallStatus; level: n
       )}
       <View className="absolute h-40 w-40 rounded-full bg-white/10" style={{ transform: [{ scale: voiceScale }] }} />
       <Gradient colors={brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="h-36 w-36 rounded-full p-1">
-        <View className="flex-1 items-center justify-center rounded-full bg-neutral-900">
-          {status === 'thinking' ? (
-            <ActivityIndicator size="large" color={colors.amber400} />
-          ) : (
-            <Cat size={60} color={colors.white} strokeWidth={1.5} />
+        <View className="flex-1 overflow-hidden rounded-full">
+          <NekoFace size={136} />
+          {status === 'thinking' && (
+            <View className="absolute inset-0 items-center justify-center bg-neutral-900/55">
+              <ActivityIndicator size="large" color={colors.amber400} />
+            </View>
           )}
         </View>
       </Gradient>
@@ -271,9 +308,13 @@ function CallSummary({
     <ScrollView className="flex-1" contentContainerClassName="p-4 pb-10">
       <View className="rounded-3xl bg-white p-5">
         <View className="mb-1 flex-row items-center gap-3">
-          <View className="h-10 w-10 items-center justify-center rounded-2xl bg-amber-100">
-            {total > 0 && pending === 0 ? <CheckCircle2 size={20} color={colors.green600} /> : <Cat size={20} color={colors.amber500} />}
-          </View>
+          {total > 0 && pending === 0 ? (
+            <View className="h-10 w-10 items-center justify-center rounded-2xl bg-green-100">
+              <CheckCircle2 size={20} color={colors.green600} />
+            </View>
+          ) : (
+            <NekoFace size={40} />
+          )}
           <View className="flex-1">
             <Text className="text-lg font-bold text-neutral-900">
               {summary.reason === 'time_limit' ? 'Se cumplió el tiempo de la llamada' : 'Llamada terminada'}
@@ -290,11 +331,23 @@ function CallSummary({
 
         {error && <Text className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700">{error}</Text>}
 
+        {summary.cards.length > 0 && (
+          <View className="mt-5">
+            <AiUiCards cards={summary.cards} />
+          </View>
+        )}
+
         {total > 0 && (
           <View className="mt-5 gap-3">
             {summary.drafts.map((draft) => (
               <DraftCard key={draft.id} draft={draft} onChange={onDraftChange} onReplace={onDraftReplace} />
             ))}
+          </View>
+        )}
+
+        {total > 0 && pending === 0 && (
+          <View className="mt-5 items-center">
+            <NekoIllustration name="ok" height={120} />
           </View>
         )}
 

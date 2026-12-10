@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import { CreditCard, Landmark, Pencil, PiggyBank, Plus, RefreshCw, Trash2, UploadCloud, Wallet } from 'lucide-react-native';
+import { CreditCard, Landmark, Pencil, PiggyBank, Plus, RefreshCw, Send, Trash2, UploadCloud, Wallet } from 'lucide-react-native';
 import { formatCLP } from '../../lib/currency';
 import type { Account, CardItem } from '../../types/finance';
 import { colors } from '../ui/theme';
@@ -18,6 +18,8 @@ interface Props {
   onUpdate: () => void;
   onDelete: () => void;
   onDeleteCard: (card: CardItem) => void;
+  /** Datos para recibir transferencias (solo cuentas corriente, vista/prepago y ahorro). */
+  onTransferInfo?: () => void;
 }
 
 function Row({
@@ -48,6 +50,7 @@ export default function AccountCard({
   onUpdate,
   onDelete,
   onDeleteCard,
+  onTransferInfo,
 }: Props) {
   const isCredit = account.isCreditAccount;
   const allowsCards = canHaveCards(account);
@@ -96,6 +99,15 @@ export default function AccountCard({
         </View>
 
         <View className="flex-row items-center gap-1.5">
+          {onTransferInfo && (
+            <Pressable
+              onPress={onTransferInfo}
+              accessibilityLabel={`Datos de transferencia de ${account.name}`}
+              className="h-10 w-10 items-center justify-center rounded-xl bg-neutral-100 active:bg-green-50"
+            >
+              <Send size={16} color={colors.neutral500} />
+            </Pressable>
+          )}
           <Pressable
             onPress={onUpdate}
             accessibilityLabel={`Actualizar ${account.name}`}
