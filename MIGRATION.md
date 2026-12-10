@@ -223,6 +223,28 @@ Los borradores **no se confirman** desde el widget: quedan en la bandeja, como t
 - En un build de desarrollo (expo-dev-client), abre primero la app conectada a Metro y después usa el widget:
   la tarjeta usa el mismo JavaScript que la app.
 
+## Widgets "Te quedan hoy" y "NekoAI" (2026-12-10, solo Android)
+
+Cambia la configuración de widgets en `app.json`: **hay que hacer un build nuevo de EAS**. No requiere cambios en la API.
+El widget de llamada de prueba (`NekoCall`) se reemplazó por "NekoAI": si quedó puesto en el escritorio, hay que
+quitarlo y agregar el nuevo.
+
+| Widget | Qué muestra | Archivos |
+|---|---|---|
+| **Te quedan hoy** (`NekoGuide`, 3×2 por defecto) | Lo mismo que la tarjeta oscura del inicio: cuánto te queda, el máximo al día y cuándo llega el sueldo. En rojo, "Evita gastos no esenciales". Aviso si un saldo está viejo (abre Tarjetas). Ojo para ocultar los montos y ↻ para actualizar. Desde 4 columnas suma "Anotar" (nota de voz). Tamaños: 2×1, 3×2, 4×2 | `src/widget/guide/NekoGuideWidget.tsx`, `guideWidgetData.ts`, `updateGuideWidget.tsx` |
+| **NekoAI** (`NekoAssistant`, 4×1 por defecto) | Avatar de NekoAI + "Nota de voz" y "Llamar". Angosto: solo los dos botones. 2×2: dos botones con nombre. Tocar el resto abre el chat | `src/widget/NekoAssistantWidget.tsx` |
+
+Piezas compartidas en `src/widget/ui.tsx`: colores de `theme.ts`, íconos de lucide en SVG, el avatar con el anillo
+tricolor y la rayita de marca.
+
+### Cómo se actualiza "Te quedan hoy"
+- La app lo redibuja cada vez que obtiene la guía (`getSpendingGuide` → `syncGuideWidget`): al abrir el inicio,
+  después de confirmar algo, etc.
+- Por detrás: Android lo pide cada 30 minutos (`updatePeriodMillis`) y con ↻. El handler (`widgetTaskHandler`) muestra
+  primero lo guardado y después pide la guía a la API con la sesión guardada.
+- Sin conexión muestra lo último que se supo ("Sin conexión · datos de las 10:24"). Al cerrar sesión deja de mostrar
+  montos y ofrece iniciar sesión.
+
 ## Pendiente
 
 - Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing (sus textos nuevos no aplican a la app), las páginas legales

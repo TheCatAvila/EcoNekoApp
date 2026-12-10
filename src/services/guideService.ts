@@ -1,4 +1,5 @@
 import { request } from '../lib/apiClient';
+import { syncGuideWidget } from '../widget/guide/updateGuideWidget';
 
 /*
  * EcoNeko v2 · Guía de gasto y fotos de saldo (EcoNekoApi):
@@ -153,7 +154,12 @@ export interface SpendingGuide {
   netWorth: number;
 }
 
-export const getSpendingGuide = () => request<SpendingGuide>('/Dashboard/guide', { auth: true });
+/** Cada vez que la app obtiene la guía, también se actualiza el widget "Te quedan hoy". */
+export const getSpendingGuide = async () => {
+  const guide = await request<SpendingGuide>('/Dashboard/guide', { auth: true });
+  void syncGuideWidget(guide);
+  return guide;
+};
 
 /* ───────────── Resumen del periodo (etapa 4) ───────────── */
 

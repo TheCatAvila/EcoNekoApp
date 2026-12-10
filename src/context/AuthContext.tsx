@@ -5,6 +5,7 @@ import { pendingEmailStorage, planOnboardingStorage, refreshTokenStorage, userSt
 import { clearSessionTokens, onUnauthorized, saveSessionTokens } from '../lib/apiClient';
 import { authService } from '../services/authService';
 import { signOutGoogle } from '../lib/googleSignIn';
+import { signOutGuideWidget } from '../widget/guide/updateGuideWidget';
 import type { AuthResponse, User, LoginRequest } from '../types/auth';
 import type { ConsentDecision } from '../types/consent';
 
@@ -75,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Aunque falle (sin red), cerramos la sesión local igual.
     } finally {
-      await Promise.all([userStorage.clear(), clearSessionTokens(), signOutGoogle()]).catch(() => undefined);
+      await Promise.all([userStorage.clear(), clearSessionTokens(), signOutGoogle(), signOutGuideWidget()]).catch(() => undefined);
       setHomeRoute(DASHBOARD);
       setUser(null);
     }

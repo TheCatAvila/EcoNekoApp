@@ -52,14 +52,26 @@
         {
           "widgets": [
             {
-              "name": "NekoCall",
-              "label": "Llamar a NekoAI",
-              "description": "Toca y dile a NekoAI lo que compraste",
+              "name": "NekoGuide",
+              "label": "Te quedan hoy",
+              "description": "Cuánto te queda y cuánto puedes gastar al día, sin abrir la app",
               "minWidth": "110dp",
-              "minHeight": "110dp",
-              "targetCellWidth": 2,
+              "minHeight": "40dp",
+              "targetCellWidth": 3,
               "targetCellHeight": 2,
-              "previewImage": "./assets/widget/neko-call-preview.png",
+              "previewImage": "./assets/widget/neko-guide-preview.png",
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "NekoAssistant",
+              "label": "NekoAI",
+              "description": "Nota de voz o llamada con NekoAI en un toque",
+              "minWidth": "110dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "previewImage": "./assets/widget/neko-assistant-preview.png",
               "updatePeriodMillis": 0,
               "resizeMode": "horizontal|vertical"
             },
