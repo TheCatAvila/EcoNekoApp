@@ -199,6 +199,30 @@ Se quitaron (ya no existen en la web): el cuadrador (`ReconcileModal`, `reconcil
 - `lib/voice/audio.ts` se carga recién al tocar el micrófono: en Expo Go el chat funciona y la nota de voz avisa que
   necesita la app instalada.
 
+## Widget "Nota de voz" (2026-12-10, solo Android)
+
+Agrega una pantalla nativa (`plugins/withVoiceNoteActivity.js`) y `expo-notifications`:
+**hay que hacer un build nuevo de EAS** (`npm install`, luego `npm run build:dev`). No requiere cambios en la API
+(usa `POST /AiChat/ask-audio` de las notas de voz).
+
+| Pieza | Archivos |
+|---|---|
+| Widget 1×1 (con texto desde 2×2): un toque abre la tarjeta, sin entrar a la app | `src/widget/NekoVoiceNoteWidget.tsx`, `widgetTaskHandler.tsx`, `app.json` (widget `NekoVoiceNote`), `assets/widget/neko-voice-preview.png` |
+| Pantalla transparente encima del escritorio (`econeko-nota://grabar`, no exportada) | `plugins/withVoiceNoteActivity.js` (genera `VoiceNoteActivity.kt`, su tema y el manifest) |
+| Tarjeta: graba al abrirse, descartar / tocar fuera / Atrás la cierran, sin sesión ofrece abrir la app | `src/widget/voiceNote/VoiceNoteWindow.tsx` (componente `NekoVoiceNote`, registrado en `index.js`), `components/neko/VoiceRecordingBar.tsx` (la misma barra del chat) |
+| Envío por detrás y aviso con notificación; las notas del mismo día van a una conversación | `src/widget/voiceNote/sendWidgetVoiceNote.ts` |
+| Notificaciones (canal "Notas de voz"), permiso, tocar → bandeja / chat / grabar de nuevo | `src/lib/notifications.ts`, `NotificationRouter` en `app/(app)/_layout.tsx`, `openDraftsInbox` (ahora espera a que la bandeja se monte) |
+
+Los borradores **no se confirman** desde el widget: quedan en la bandeja, como todo lo que propone NekoAI.
+
+### Para tener en cuenta
+- La tarjeta se cierra apenas se envía y la respuesta llega por notificación. El envío sigue mientras Android
+  mantenga viva la app en segundo plano (unos segundos bastan); si el sistema la cierra justo en ese momento,
+  la nota se pierde sin aviso. Si pasa seguido, la alternativa es dejar la tarjeta abierta hasta la respuesta.
+- Sin permiso de notificaciones, el resultado se avisa con un mensaje corto (Toast).
+- En un build de desarrollo (expo-dev-client), abre primero la app conectada a Metro y después usa el widget:
+  la tarjeta usa el mismo JavaScript que la app.
+
 ## Pendiente
 
 - Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing (sus textos nuevos no aplican a la app), las páginas legales

@@ -17,7 +17,8 @@
       "package": "com.thecatavila.econeko",
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -25,6 +26,14 @@
       "expo-secure-store",
       "expo-dev-client",
       "react-native-audio-api",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notifications/neko-notification.png",
+          "color": "#22c55e"
+        }
+      ],
+      "./plugins/withVoiceNoteActivity",
       "expo-iap",
       "@react-native-google-signin/google-signin",
       [
@@ -51,6 +60,18 @@
               "targetCellWidth": 2,
               "targetCellHeight": 2,
               "previewImage": "./assets/widget/neko-call-preview.png",
+              "updatePeriodMillis": 0,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "NekoVoiceNote",
+              "label": "Nota de voz a NekoAI",
+              "description": "Toca, dile tu gasto y queda en tu bandeja para confirmar",
+              "minWidth": "40dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 1,
+              "targetCellHeight": 1,
+              "previewImage": "./assets/widget/neko-voice-preview.png",
               "updatePeriodMillis": 0,
               "resizeMode": "horizontal|vertical"
             }

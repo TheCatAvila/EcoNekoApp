@@ -9,6 +9,7 @@ import { LoadingView } from '../../src/components/ui/feedback';
 import { colors } from '../../src/components/ui/theme';
 import { CallNekoFab } from '../../src/components/neko/CallNeko';
 import DraftsInbox from '../../src/components/ai/DraftsInbox';
+import { NotificationRouter } from '../../src/lib/notifications';
 import ConsentGate from '../../src/components/legal/ConsentGate';
 import { PlanProvider } from '../../src/context/PlanContext';
 import { CreditsProvider } from '../../src/context/CreditsContext';
@@ -103,6 +104,8 @@ export default function AppLayout() {
             </Tabs>
             {pathname !== '/asistente' && <CallNekoFab />}
             <DraftsInbox />
+            {/* Tocar la notificación de una nota de voz del widget: bandeja, chat o grabar de nuevo */}
+            <NotificationRouter />
             {/* Aceptación de la política vigente (cuentas antiguas o política actualizada) */}
             <ConsentGate />
           </View>

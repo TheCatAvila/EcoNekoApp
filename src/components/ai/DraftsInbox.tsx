@@ -25,9 +25,17 @@ import { onAppEvent } from '../../lib/events';
 type Listener = () => void;
 const openListeners = new Set<Listener>();
 let autoShown = false;
+/** Se pidió abrir antes de que la bandeja estuviera montada (ej: tocar la notificación con la app cerrada). */
+let pendingOpen = false;
 
-/** Abre la bandeja desde cualquier pantalla. */
-export const openDraftsInbox = () => openListeners.forEach((listener) => listener());
+/** Abre la bandeja desde cualquier pantalla (o apenas se monte, si aún no lo está). */
+export const openDraftsInbox = () => {
+  if (openListeners.size === 0) {
+    pendingOpen = true;
+    return;
+  }
+  openListeners.forEach((listener) => listener());
+};
 
 /** La pantalla de la llamada ya mostró sus borradores: no se vuelve a abrir sola en esta sesión. */
 export const markDraftsInboxShown = () => {
@@ -79,6 +87,8 @@ export function usePendingDraftsCount() {
 /** Va una sola vez en el layout de la app (con sesión). */
 export default function DraftsInbox() {
   const [open, setOpen] = useState(false);
+  /** Sube cada vez que se pide abrir: si ya estaba abierta, se recarga (ej: llegó otra nota de voz). */
+  const [openRequest, setOpenRequest] = useState(0);
   const [drafts, setDrafts] = useState<AiDraft[]>([]);
   const [questions, setQuestions] = useState<AiDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -103,8 +113,16 @@ export default function DraftsInbox() {
   }, []);
 
   useEffect(() => {
-    const listener = () => setOpen(true);
+    const listener = () => {
+      autoShown = true;
+      setOpen(true);
+      setOpenRequest((n) => n + 1);
+    };
     openListeners.add(listener);
+    if (pendingOpen) {
+      pendingOpen = false;
+      listener();
+    }
     return () => {
       openListeners.delete(listener);
       // La bandeja solo se desmonta al cerrar sesión: el próximo ingreso la vuelve a mostrar si hay pendientes
@@ -130,7 +148,7 @@ export default function DraftsInbox() {
 
   useEffect(() => {
     if (open) load();
-  }, [open, load]);
+  }, [open, openRequest, load]);
 
   // Al confirmar o descartar, el borrador se queda visible con su nuevo estado hasta cerrar la bandeja
   const handleChange = (updated: AiDraft) => setDrafts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));

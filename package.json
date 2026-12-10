@@ -24,6 +24,7 @@
     "expo-iap": "^3.4.13",
     "expo-linear-gradient": "*",
     "expo-linking": "*",
+    "expo-notifications": "~58.1.9",
     "expo-quick-actions": "*",
     "expo-router": "*",
     "expo-secure-store": "*",
