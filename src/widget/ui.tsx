@@ -1,28 +1,101 @@
-// Piezas compartidas de los widgets de Android: colores, íconos y la marca (anillo tricolor de NekoAI).
-// Los widgets los dibuja Android, no React Native: no hay className ni lucide, así que los íconos son SVG
-// con los mismos trazos de lucide y los colores son los de src/components/ui/theme.ts.
-import { FlexWidget, ImageWidget, SvgWidget } from 'react-native-android-widget';
+// Piezas compartidas de los widgets de Android: colores, textos, íconos, montos y la mascota.
+//
+// Los widgets los dibuja Android, no React Native: la librería convierte este JSX en una imagen del tamaño que
+// informa el escritorio. Por eso:
+//  - No se usan Fragments (<>…</>): la librería no los entiende y el dibujo falla entero; el widget se queda
+//    pegado con la última imagen que sí se pudo dibujar (era el bug de los widgets cortados y sin el avatar).
+//  - Todo texto pasa por <Txt>, que ignora el tamaño de letra del sistema (allowFontScaling=false). Con la
+//    letra grande del teléfono el texto no cabía en la tarjeta y se cortaba abajo.
+//  - Nada de className ni lucide: los íconos son SVG con los mismos trazos de lucide.
+import { FlexWidget, ImageWidget, OverlapWidget, SvgWidget, TextWidget, type FlexWidgetStyle } from 'react-native-android-widget';
+import type { ComponentProps, ReactNode } from 'react';
 
+/** Paleta de la marca: el gato de la suerte calico (naranjo, negro, blanco), collar rojo, moneda amarilla y billete verde. */
 export const W = {
-  card: '#171717', // neutral-900, como la tarjeta "Te quedan" del inicio
-  surface: '#262626', // neutral-800
-  white: '#ffffff',
-  text: '#e5e5e5', // neutral-200
-  muted: '#a3a3a3', // neutral-400
-  subtle: '#737373', // neutral-500
-  yellow: '#facc15', // yellow-400: "no gastes más de"
-  amber: '#fbbf24', // amber-400: el gato de NekoAI
-  green: '#22c55e', // green-500
-  red: '#f87171', // red-400: en rojo
-  redSoft: '#fecaca', // red-200
-  redBox: 'rgba(239, 68, 68, 0.16)',
-  red500: '#ef4444',
+  // Tarjeta: el mismo degradé cálido del fondo de la app (amber-50 → lime-50), un poco más presente
+  cardFrom: '#FFF4DE',
+  cardTo: '#F1F9E4',
+  cardBorder: '#F0DDB8',
+  ink: '#1F2430', // el trazo de Neko
+  slate: '#3B4456', // la mancha negra de Neko
+  muted: '#6F6556',
+  subtle: '#A3967F',
+  orange: '#F38C39', // la mancha naranja de Neko
+  coin: '#FBB504', // la moneda del collar
+  coinSoft: '#FFE38A',
+  collar: '#FB4A4D', // el collar
+  red: '#D92D30',
+  redSoft: '#FFE1DC',
+  redInk: '#B42318',
+  green: '#22C55E',
+  greenDark: '#15803D',
+  white: '#FFFFFF',
+  chip: 'rgba(31, 36, 48, 0.06)',
+  // Rayita de marca
+  red500: '#EF4444',
+  yellow: '#FACC15',
 } as const;
+
+/** Color en hex, como lo pide la librería. */
+export type Hex = `#${string}`;
 
 /** Radio de las tarjetas (rounded-3xl de la app). */
 export const CARD_RADIUS = 24;
 
-type IconName = 'mic' | 'phone' | 'eye' | 'eyeOff' | 'refresh' | 'calendar' | 'alert' | 'cat';
+/**
+ * Tarjeta base: el degradé de la app, un borde suave y recorta lo que se asoma (la mascota) en las esquinas.
+ * El borde va por fuera (1 dp de color) porque en la librería el degradé pisa al borderColor.
+ * overlap: los hijos van uno encima del otro (OverlapWidget) en vez de en fila o columna.
+ */
+export function Card({
+  uri,
+  label,
+  style,
+  overlap,
+  children,
+}: {
+  uri: string;
+  label?: string;
+  style?: Pick<FlexWidgetStyle, 'flexDirection' | 'alignItems' | 'justifyContent'>;
+  overlap?: boolean;
+  children?: ReactNode;
+}) {
+  const inner = {
+    height: 'match_parent',
+    width: 'match_parent',
+    borderRadius: CARD_RADIUS - 1,
+    backgroundGradient: { from: W.cardFrom, to: W.cardTo, orientation: 'TL_BR' },
+    overflow: 'hidden',
+  } as const;
+  return (
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri }}
+      accessibilityLabel={label}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: CARD_RADIUS, backgroundColor: W.cardBorder, padding: 1 }}
+    >
+      {overlap ? (
+        <OverlapWidget style={inner}>{children}</OverlapWidget>
+      ) : (
+        <FlexWidget style={{ ...inner, flexDirection: 'column', ...style }}>{children}</FlexWidget>
+      )}
+    </FlexWidget>
+  );
+}
+
+/** Texto que no crece con el tamaño de letra del sistema (si crece, no cabe en la tarjeta y se corta). */
+export function Txt(props: ComponentProps<typeof TextWidget>) {
+  return <TextWidget maxLines={1} truncate="END" {...props} allowFontScaling={false} />;
+}
+
+/** "$185.430" / "-$1.514.667", sin depender de Intl del teléfono (en algunos sale "$-1.514.667"). */
+export function money(amount: number) {
+  const rounded = Math.round(amount);
+  const digits = String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${rounded < 0 ? '-' : ''}$${digits}`;
+}
+
+type IconName = 'mic' | 'phone' | 'eye' | 'eyeOff' | 'refresh' | 'calendar' | 'alert' | 'wifiOff';
 
 /** Trazos de lucide-react-native (24×24). */
 const PATHS: Record<IconName, string> = {
@@ -37,21 +110,44 @@ const PATHS: Record<IconName, string> = {
   calendar:
     '<path d="M16 14v2.2l1.6 1"/><path d="M16 2v4"/><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M3 10h5"/><path d="M8 2v4"/><circle cx="16" cy="16" r="6"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-  cat: '<path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/>',
+  wifiOff:
+    '<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>',
 };
 
 export const iconSvg = (name: IconName, color: string, strokeWidth = 2) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
 
-export function Icon({ name, color, size, strokeWidth }: { name: IconName; color: string; size: number; strokeWidth?: number }) {
+export function Icon({ name, color, size, strokeWidth }: { name: IconName; color: Hex; size: number; strokeWidth?: number }) {
   return <SvgWidget svg={iconSvg(name, color, strokeWidth)} style={{ width: size, height: size }} />;
 }
 
-/** La cara de Neko con el anillo tricolor de la marca (como NekoAvatar en la app). PNG con el anillo incluido. */
+/** La cara de Neko con el anillo tricolor de la marca (como NekoAvatar en la app). */
 const AVATAR_IMAGE = require('../../assets/brand/neko-avatar-ring.png');
 
 export function NekoAvatar({ size }: { size: number }) {
   return <ImageWidget image={AVATAR_IMAGE} imageWidth={size} imageHeight={size} />;
+}
+
+/**
+ * Neko de medio cuerpo, cortado derecho abajo: se pone apoyado en el borde inferior de la tarjeta y parece que
+ * se asoma. Son recortes de assets/illustrations.
+ */
+const MASCOTS = {
+  /** Saludando con la patita: el gato de la suerte. */
+  wave: { image: require('../../assets/widget/neko-wave.png'), ratio: 366 / 339 },
+  /** Patita en la oreja, escuchando: notas de voz y llamada. */
+  listen: { image: require('../../assets/widget/neko-listen.png'), ratio: 386 / 334 },
+  /** Mirando hacia abajo, revisando: cuando estás en rojo. */
+  docs: { image: require('../../assets/widget/neko-docs.png'), ratio: 344 / 329 },
+} as const;
+
+export type MascotName = keyof typeof MASCOTS;
+
+export const mascotWidth = (name: MascotName, height: number) => Math.round(height * MASCOTS[name].ratio);
+
+export function Mascot({ name, height }: { name: MascotName; height: number }) {
+  const h = Math.round(height);
+  return <ImageWidget image={MASCOTS[name].image} imageWidth={mascotWidth(name, h)} imageHeight={h} />;
 }
 
 /** Rayita tricolor de la marca (rojo → amarillo → verde). */
@@ -76,6 +172,82 @@ export function BrandPill({ width = 24 }: { width?: number }) {
           backgroundGradient: { from: W.yellow, to: W.green, orientation: 'LEFT_RIGHT' },
         }}
       />
+    </FlexWidget>
+  );
+}
+
+/** Botón redondo (micrófono verde, llamada en el negro de Neko). */
+export function RoundButton({
+  uri,
+  icon,
+  label,
+  size,
+  color,
+}: {
+  uri: string;
+  icon: 'mic' | 'phone';
+  label: string;
+  size: number;
+  color: Hex;
+}) {
+  return (
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri }}
+      accessibilityLabel={label}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: color,
+        justifyContent: 'center',
+        alignItems: 'center',
+      }}
+    >
+      <Icon name={icon} color={W.white} size={Math.round(size * 0.44)} strokeWidth={2.25} />
+    </FlexWidget>
+  );
+}
+
+/** Píldora con ícono y texto ("Anotar", "Nota de voz", "Llamar"). */
+export function PillButton({
+  uri,
+  icon,
+  text,
+  label,
+  color,
+  height = 36,
+  fontSize = 13,
+  grow,
+}: {
+  uri: string;
+  icon: 'mic' | 'phone';
+  text: string;
+  label: string;
+  color: Hex;
+  height?: number;
+  fontSize?: number;
+  /** Ocupa el espacio que sobra en la fila (botones lado a lado). */
+  grow?: boolean;
+}) {
+  return (
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri }}
+      accessibilityLabel={label}
+      style={{
+        ...(grow ? { flex: 1 } : {}),
+        height,
+        borderRadius: height / 2,
+        backgroundColor: color,
+        paddingHorizontal: Math.round(height * 0.36),
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+      }}
+    >
+      <Icon name={icon} color={W.white} size={Math.round(fontSize * 1.15)} strokeWidth={2.4} />
+      <Txt text={text} style={{ marginLeft: 6, fontSize, fontWeight: '700', color: W.white }} />
     </FlexWidget>
   );
 }

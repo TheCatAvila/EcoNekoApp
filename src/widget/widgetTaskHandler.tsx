@@ -4,6 +4,7 @@ import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { NEKO_ASSISTANT_WIDGET, NekoAssistantWidget } from './NekoAssistantWidget';
 import { NEKO_VOICE_NOTE_WIDGET, NekoVoiceNoteWidget } from './NekoVoiceNoteWidget';
 import { GUIDE_REFRESH, GUIDE_TOGGLE_AMOUNTS, NEKO_GUIDE_WIDGET, NekoGuideWidget } from './guide/NekoGuideWidget';
+import { Card, NekoAvatar, Txt, W } from './ui';
 import {
   cachedGuideState,
   fetchGuideState,
@@ -12,11 +13,31 @@ import {
   type GuideWidgetState,
 } from './guide/guideWidgetData';
 
+/** Tarjeta mínima por si el diseño falla: mejor eso que quedarse pegado con una imagen vieja (y cortada). */
+function FallbackWidget({ uri }: { uri: string }) {
+  return (
+    <Card uri={uri} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+      <NekoAvatar size={32} />
+      <Txt text="Abrir EcoNeko" style={{ marginLeft: 8, fontSize: 13, fontWeight: '700', color: W.ink }} />
+    </Card>
+  );
+}
+
+/** Dibuja el widget; si el diseño revienta (la librería tira el error al armar el árbol), dibuja el de respaldo. */
+function safeRender(props: WidgetTaskHandlerProps, widget: () => React.JSX.Element, fallbackUri = 'econeko://dashboard') {
+  try {
+    props.renderWidget(widget());
+  } catch (error) {
+    console.warn(`[widget ${props.widgetInfo.widgetName}] no se pudo dibujar`, error);
+    props.renderWidget(<FallbackWidget uri={fallbackUri} />);
+  }
+}
+
 async function handleGuide(props: WidgetTaskHandlerProps) {
   const { width, height } = props.widgetInfo;
   let hideAmounts = await getHideAmounts();
   const render = (state: GuideWidgetState) =>
-    props.renderWidget(<NekoGuideWidget state={state} hideAmounts={hideAmounts} width={width} height={height} />);
+    safeRender(props, () => <NekoGuideWidget state={state} hideAmounts={hideAmounts} width={width} height={height} />);
 
   const cached = await cachedGuideState();
 
@@ -60,8 +81,11 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED':
-      if (widgetName === NEKO_ASSISTANT_WIDGET) props.renderWidget(<NekoAssistantWidget width={width} height={height} />);
-      else if (widgetName === NEKO_VOICE_NOTE_WIDGET) props.renderWidget(<NekoVoiceNoteWidget width={width} height={height} />);
+      if (widgetName === NEKO_ASSISTANT_WIDGET) {
+        safeRender(props, () => <NekoAssistantWidget width={width} height={height} />, 'econeko://asistente');
+      } else if (widgetName === NEKO_VOICE_NOTE_WIDGET) {
+        safeRender(props, () => <NekoVoiceNoteWidget width={width} height={height} />, 'econeko://asistente');
+      }
       break;
     default:
       break;

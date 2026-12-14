@@ -1,16 +1,30 @@
-// Widget "Te quedan hoy": la guía de gasto del inicio, en el escritorio.
-//   S (2×1): cuánto te queda y el máximo al día · M: más el período y los botones · L: como la tarjeta del inicio.
-//   Desde 4 columnas suma "Anotar" (nota de voz). El ojo oculta los montos; ↻ actualiza.
-import { FlexWidget, TextWidget } from 'react-native-android-widget';
-import { formatCLP } from '../../lib/currency';
+// Widget "Te quedan hoy": la guía de gasto del inicio, en el escritorio, con Neko asomándose.
+//   Compacto (1 fila o 2×1): cuánto te queda y el máximo al día; desde 4 columnas, botón de anotar.
+//   Normal (2 filas o más): + período, ojo para ocultar montos, ↻ actualizar y "Anotar" (nota de voz).
+//   En rojo: el monto en rojo, "Evita gastos extra" y Neko revisando la cuenta.
+// Sin Fragments (<>…</>) ni texto que crezca con la letra del sistema: ver src/widget/ui.tsx.
+import { FlexWidget } from 'react-native-android-widget';
 import { VOICE_NOTE_RECORD_URL } from '../links';
-import { BrandPill, CARD_RADIUS, Icon, NekoAvatar, W } from '../ui';
+import {
+  BrandPill,
+  Card,
+  Icon,
+  Mascot,
+  mascotWidth,
+  money,
+  PillButton,
+  RoundButton,
+  Txt,
+  W,
+  type MascotName,
+} from '../ui';
 import type { GuideWidgetData, GuideWidgetState } from './guideWidgetData';
 
 export const NEKO_GUIDE_WIDGET = 'NekoGuide';
 export const GUIDE_TOGGLE_AMOUNTS = 'GUIDE_TOGGLE_AMOUNTS';
 export const GUIDE_REFRESH = 'GUIDE_REFRESH';
 
+const DASHBOARD_URL = 'econeko://dashboard';
 const HIDDEN = '$ •••••';
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 
@@ -27,11 +41,28 @@ const timeOf = (iso: string) => {
 
 const days = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
 
-function periodText(data: GuideWidgetData, compact: boolean) {
-  if (compact) return `Faltan ${days(data.daysLeft)} · ${shortDate(data.periodEnd)}`;
-  if (data.isCalendarMonth) return `Faltan ${days(data.daysLeft)} para fin de mes`;
-  const income = (data.incomeName ?? 'Tu sueldo').trim();
-  return `${income} el ${shortDate(data.periodEnd)} · faltan ${days(data.daysLeft)}`;
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+/** "Te quedan hasta tu sueldo" / "hasta fin de mes". */
+const longLabel = (data: GuideWidgetData) =>
+  data.isCalendarMonth ? 'Te quedan hasta fin de mes' : 'Te quedan hasta tu sueldo';
+
+/** Ancho aproximado de un texto de 11 dp (Roboto ~0,52 × la letra por carácter). */
+const textW = (text: string, fontSize = 11) => text.length * fontSize * 0.5;
+
+/** El texto del período más largo que quepa: "Sueldo el 25 dic · faltan 15 días" → "25 dic · 15 días" → "15 días". */
+function periodText(data: GuideWidgetData, available: number) {
+  const left = days(data.daysLeft);
+  const options = data.isCalendarMonth
+    ? [`Faltan ${left} para fin de mes`, `Fin de mes · ${left}`, `Faltan ${left}`, left]
+    : [
+        `${(data.incomeName ?? 'Sueldo').trim()} el ${shortDate(data.periodEnd)} · faltan ${left}`,
+        `${(data.incomeName ?? 'Sueldo').trim()} ${shortDate(data.periodEnd)} · ${left}`,
+        `${shortDate(data.periodEnd)} · ${left}`,
+        `Faltan ${left}`,
+        left,
+      ];
+  return options.find((o) => textW(o) <= available - 10) ?? '';
 }
 
 interface Props {
@@ -41,235 +72,309 @@ interface Props {
   height: number;
 }
 
-/** Botón chico redondo del encabezado (ojo, actualizar). */
-function HeaderButton({ icon, action, label }: { icon: 'eye' | 'eyeOff' | 'refresh'; action: string; label: string }) {
+/** Botón chico redondo (ojo, actualizar). */
+function SmallButton({ icon, action, label, size = 28 }: { icon: 'eye' | 'eyeOff' | 'refresh'; action: string; label: string; size?: number }) {
   return (
     <FlexWidget
       clickAction={action}
       accessibilityLabel={label}
-      style={{ width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' }}
-    >
-      <Icon name={icon} color={W.subtle} size={15} />
-    </FlexWidget>
-  );
-}
-
-function Card({ children, uri, padding = 16 }: { children: React.ReactNode; uri: string; padding?: number }) {
-  return (
-    <FlexWidget
-      clickAction="OPEN_URI"
-      clickActionData={{ uri }}
       style={{
-        height: 'match_parent',
-        width: 'match_parent',
-        backgroundColor: W.card,
-        borderRadius: CARD_RADIUS,
-        padding,
-        flexDirection: 'column',
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: W.chip,
+        justifyContent: 'center',
+        alignItems: 'center',
       }}
     >
-      {children}
+      <Icon name={icon} color={W.muted} size={Math.round(size * 0.52)} />
     </FlexWidget>
   );
 }
 
-/** Sin sesión o sin datos todavía. */
-function MessageCard({ title, text, uri, refresh }: { title: string; text: string; uri: string; refresh?: boolean }) {
-  return (
-    <Card uri={uri}>
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
-        <NekoAvatar size={32} />
-        <FlexWidget style={{ flex: 1, marginLeft: 10, flexDirection: 'column' }}>
-          <TextWidget text={title} style={{ fontSize: 14, fontWeight: '700', color: W.white }} maxLines={1} truncate="END" />
-          <TextWidget text={text} style={{ fontSize: 11, color: W.muted, marginTop: 2 }} maxLines={2} truncate="END" />
-        </FlexWidget>
-        {refresh && <HeaderButton icon="refresh" action={GUIDE_REFRESH} label="Reintentar" />}
+/** "máx. $12.360 al día" sobre la moneda amarilla, o "Evita gastos extra" si estás en rojo. */
+function DailyChip({ deficit, daily, fontSize }: { deficit: boolean; daily: string; fontSize: number }) {
+  const padV = Math.round(fontSize * 0.28);
+  if (deficit) {
+    return (
+      <FlexWidget
+        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: W.redSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: padV }}
+      >
+        <Txt text="Evita gastos extra" style={{ fontSize, fontWeight: '800', color: W.redInk }} />
       </FlexWidget>
+    );
+  }
+  return (
+    <FlexWidget
+      style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: W.coinSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: padV }}
+    >
+      <Txt text="máx. " style={{ fontSize: fontSize - 1, fontWeight: '600', color: W.muted }} />
+      <Txt text={daily} style={{ fontSize: fontSize + 1, fontWeight: '900', color: W.ink }} />
+      <Txt text=" al día" style={{ fontSize: fontSize - 1, fontWeight: '600', color: W.muted }} />
+    </FlexWidget>
+  );
+}
+
+/** Sin sesión o sin datos todavía: Neko saluda y explica. */
+function MessageCard({ title, text, uri, refresh, width, height }: { title: string; text: string; uri: string; refresh?: boolean; width: number; height: number }) {
+  const mascotH = Math.round(clamp(height * 0.82, 40, 110));
+  const showMascot = width - mascotWidth('wave', mascotH) >= 130;
+  return (
+    <Card uri={uri} style={{ flexDirection: 'row' }}>
+      <FlexWidget style={{ flex: 1, height: 'match_parent', paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'column', justifyContent: 'center' }}>
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
+          <BrandPill width={16} />
+          <FlexWidget style={{ flex: 1, marginLeft: 7 }}>
+            <Txt text={title} style={{ fontSize: 14, fontWeight: '800', color: W.ink }} />
+          </FlexWidget>
+          {refresh ? <SmallButton icon="refresh" action={GUIDE_REFRESH} label="Reintentar" size={26} /> : null}
+        </FlexWidget>
+        <Txt text={text} maxLines={height >= 100 ? 3 : 2} style={{ marginTop: 3, fontSize: 12, color: W.muted }} />
+      </FlexWidget>
+      {showMascot ? (
+        <FlexWidget style={{ height: 'match_parent', paddingRight: 10, flexDirection: 'column', justifyContent: 'flex-end' }}>
+          <Mascot name="wave" height={mascotH} />
+        </FlexWidget>
+      ) : null}
     </Card>
   );
 }
 
 export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
   if (state.kind === 'signed-out') {
-    return <MessageCard title="Te quedan…" text="Inicia sesión en EcoNeko para ver cuánto puedes gastar." uri="econeko://login" />;
+    return (
+      <MessageCard
+        title="Te quedan…"
+        text="Inicia sesión en EcoNeko para ver cuánto puedes gastar."
+        uri="econeko://login"
+        width={width}
+        height={height}
+      />
+    );
   }
   if (state.kind === 'error') {
     return (
       <MessageCard
         title="Te quedan…"
         text={state.refreshing ? 'Actualizando…' : 'No pude cargar tu guía. Toca ↻ para reintentar.'}
-        uri="econeko://dashboard"
+        uri={DASHBOARD_URL}
         refresh={!state.refreshing}
+        width={width}
+        height={height}
       />
     );
   }
 
   const { data, offline, refreshing } = state;
-  const size = height >= 170 ? 'L' : height >= 110 ? 'M' : 'S';
-  const wide = width >= 250;
-
-  const remaining = hideAmounts ? HIDDEN : formatCLP(data.remaining);
-  const daily = hideAmounts ? HIDDEN : formatCLP(data.dailyRecommended);
-  const amountColor = data.isInDeficit && !hideAmounts ? W.red : W.white;
-  const label =
-    size === 'M' ? 'Te quedan' : data.isCalendarMonth ? 'Te quedan hasta fin de mes' : 'Te quedan hasta tu sueldo';
-  // En rojo no hay "máximo al día" que mostrar ($0): se dice qué hacer, como en el inicio
   const deficit = data.isInDeficit;
+  const remaining = hideAmounts ? HIDDEN : money(data.remaining);
+  const daily = hideAmounts ? HIDDEN : money(data.dailyRecommended);
+  const amountColor = deficit && !hideAmounts ? W.red : W.ink;
+  const mascot: MascotName = deficit ? 'docs' : 'wave';
 
-  // ── 2×1: dos líneas, como un vistazo ──
-  if (size === 'S') {
+  // ── Compacto: 1 fila (4×1) o 2×1 ──
+  if (height < 104) {
+    const pad = height < 70 ? 8 : 12;
+    const showLabel = height >= 82;
+    const chipFont = height < 70 ? 10 : 11;
+    const chipH = chipFont * 1.3 + chipFont * 0.56;
+    // Lo que queda para el monto, con el alto real de una línea (~1,3 × la letra)
+    const amountSize = clamp(Math.floor((height - pad * 2 - chipH - 4 - (showLabel ? 16 : 0)) / 1.3), 16, 30);
+    const mascotH = Math.round(height - 6);
+    const mascotW = mascotWidth(mascot, mascotH);
+    const showMic = width >= 290;
+    const showMascot = width - mascotW - (showMic ? 46 : 0) >= 120;
+
     return (
-      <Card uri="econeko://dashboard" padding={12}>
-        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
-          <BrandPill width={16} />
-          <TextWidget text="Te quedan" style={{ marginLeft: 6, fontSize: 11, color: W.muted }} />
-        </FlexWidget>
-        <TextWidget
-          text={remaining}
-          style={{ marginTop: 2, width: 'match_parent', fontSize: 24, fontWeight: '900', color: amountColor, adjustsFontSizeToFit: true }}
-          maxLines={1}
-        />
-        {deficit ? (
-          <TextWidget text="Evita gastos extra" style={{ fontSize: 12, fontWeight: '800', color: W.yellow }} maxLines={1} />
-        ) : (
-          <FlexWidget style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-            <TextWidget text="máx. " style={{ fontSize: 11, color: W.muted }} />
-            <TextWidget text={daily} style={{ fontSize: 12, fontWeight: '800', color: W.yellow }} />
-            <TextWidget text=" al día" style={{ fontSize: 11, color: W.muted }} />
+      <Card uri={DASHBOARD_URL} style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <FlexWidget style={{ flex: 1, paddingLeft: 14, paddingRight: 6, flexDirection: 'column' }}>
+          {showLabel ? (
+            <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+              <BrandPill width={16} />
+              <Txt text="Te quedan" style={{ marginLeft: 6, fontSize: 11, fontWeight: '600', color: W.muted }} />
+            </FlexWidget>
+          ) : null}
+          <Txt
+            text={remaining}
+            style={{ width: 'match_parent', fontSize: amountSize, fontWeight: '900', color: amountColor, adjustsFontSizeToFit: true }}
+          />
+          <FlexWidget style={{ marginTop: 3, flexDirection: 'row' }}>
+            <DailyChip deficit={deficit} daily={daily} fontSize={chipFont} />
           </FlexWidget>
-        )}
+        </FlexWidget>
+        {showMic ? (
+          <FlexWidget style={{ marginRight: showMascot ? 4 : 12 }}>
+            <RoundButton uri={VOICE_NOTE_RECORD_URL} icon="mic" label="Anotar un gasto con una nota de voz" size={38} color={W.green} />
+          </FlexWidget>
+        ) : null}
+        {showMascot ? (
+          <FlexWidget style={{ height: 'match_parent', paddingRight: 8, flexDirection: 'column', justifyContent: 'flex-end' }}>
+            <Mascot name={mascot} height={mascotH} />
+          </FlexWidget>
+        ) : null}
       </Card>
     );
   }
 
-  const stale = data.staleAccounts.length > 0;
-  const footerText = refreshing
+  // ── Angosto y alto (2×2): todo en columna, Neko chico abajo a la derecha ──
+  if (width < 240) {
+    const pad = 13;
+    const chipFont = 11;
+    const chipH = chipFont * 1.86;
+    const amountSize = clamp(Math.floor((width - pad * 2) / 6.2), 18, 28);
+    const used = pad + 26 + 4 + amountSize * 1.28 + 6 + chipH + 4;
+    const mascotH = Math.round(clamp(height - used, 0, height * 0.48));
+    const showMascot = mascotH >= 46 && width - mascotWidth(mascot, mascotH) >= 60;
+    return (
+      <Card uri={DASHBOARD_URL} style={{ flexDirection: 'column' }}>
+        <FlexWidget style={{ width: 'match_parent', paddingTop: pad - 2, paddingHorizontal: pad, flexDirection: 'column' }}>
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
+            <BrandPill width={16} />
+            <FlexWidget style={{ flex: 1, marginLeft: 6 }}>
+              <Txt text="Te quedan" style={{ fontSize: 11, fontWeight: '600', color: W.muted }} />
+            </FlexWidget>
+            <FlexWidget style={{ flexDirection: 'row', flexGap: 4 }}>
+              <SmallButton
+                icon={hideAmounts ? 'eyeOff' : 'eye'}
+                action={GUIDE_TOGGLE_AMOUNTS}
+                label={hideAmounts ? 'Mostrar montos' : 'Ocultar montos'}
+                size={26}
+              />
+              <SmallButton icon="refresh" action={GUIDE_REFRESH} label="Actualizar" size={26} />
+            </FlexWidget>
+          </FlexWidget>
+          <Txt
+            text={remaining}
+            style={{ marginTop: 4, width: 'match_parent', fontSize: amountSize, fontWeight: '900', color: amountColor, adjustsFontSizeToFit: true }}
+          />
+          <FlexWidget style={{ marginTop: 6, flexDirection: 'row' }}>
+            <DailyChip deficit={deficit} daily={daily} fontSize={chipFont} />
+          </FlexWidget>
+        </FlexWidget>
+        <FlexWidget style={{ flex: 1, width: 'match_parent', flexDirection: 'row', alignItems: 'flex-end' }}>
+          <FlexWidget style={{ marginLeft: pad, marginBottom: pad }}>
+            <RoundButton uri={VOICE_NOTE_RECORD_URL} icon="mic" label="Anotar un gasto con una nota de voz" size={34} color={W.green} />
+          </FlexWidget>
+          <FlexWidget style={{ flex: 1 }} />
+          {showMascot ? (
+            <FlexWidget style={{ marginRight: 8 }}>
+              <Mascot name={mascot} height={mascotH} />
+            </FlexWidget>
+          ) : null}
+        </FlexWidget>
+      </Card>
+    );
+  }
+
+  // ── Normal: 2 filas o más ──
+  const tall = height >= 150;
+  const pad = tall ? 15 : 12;
+  const chipFont = tall ? 12 : 11;
+  const buttonSize = tall ? 28 : 26;
+  // Neko a la derecha, apoyado abajo; deja al menos 170 dp para los números
+  const mascotH = Math.round(clamp(Math.min(height - buttonSize - pad, height * 0.74), 0, Math.min(width - 170, width * 0.36) / 1.1));
+  const showMascot = mascotH >= 64;
+  const mascotW = showMascot ? mascotWidth(mascot, mascotH) : 0;
+  const leftW = width - mascotW - (showMascot ? 10 : buttonSize * 2 + 20) - pad - 6;
+  const showAnotar = width >= 200;
+  const stale = data.staleAccounts.length > 0 && !refreshing && !offline;
+  // "Anotar": píldora con texto si hay alto; si no (o si hay que mostrar el aviso de saldo viejo), el micrófono redondo
+  const anotarPill = showAnotar && tall && !stale && !offline;
+  const anotarRound = showAnotar && !anotarPill;
+  const footerH = anotarPill ? 32 : anotarRound ? 28 : 16;
+  const chipH = chipFont * 1.3 + chipFont * 0.56;
+  // El monto usa lo que sobra (una línea mide ~1,28 × la letra), entre 20 y 36
+  const fixed = pad * 2 + 16 + (tall ? 4 : 2) + (tall ? 6 : 4) + chipH + 4 + footerH;
+  const amountSize = clamp(Math.floor((height - fixed) / 1.28), 20, tall ? 36 : 30);
+  const footerAvail = leftW - (anotarPill ? 100 : anotarRound ? 36 : 0) - 20;
+
+  const staleFull = `Actualiza ${data.staleAccounts[0]}${data.staleAccounts.length > 1 ? ` y ${data.staleAccounts.length - 1} más` : ''}`;
+  const staleText = textW(staleFull) <= footerAvail - 20 ? staleFull : 'Actualiza saldos';
+  const offlineOptions = [`Sin conexión · datos de las ${timeOf(data.fetchedAt)}`, `Sin conexión · ${timeOf(data.fetchedAt)}`, 'Sin conexión'];
+  const footer = refreshing
     ? 'Actualizando…'
     : offline
-      ? `Sin conexión · datos de las ${timeOf(data.fetchedAt)}`
-      : periodText(data, size === 'M' && wide);
+      ? (offlineOptions.find((o) => textW(o) <= footerAvail - 10) ?? 'Sin conexión')
+      : periodText(data, footerAvail);
+
+  const header = (
+    <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
+      <BrandPill />
+      <FlexWidget style={{ flex: 1, marginLeft: 8 }}>
+        <Txt text={leftW >= 190 ? longLabel(data) : 'Te quedan'} style={{ fontSize: 12, fontWeight: '600', color: W.muted }} />
+      </FlexWidget>
+    </FlexWidget>
+  );
+
+  const eyeButton = (
+    <SmallButton
+      icon={hideAmounts ? 'eyeOff' : 'eye'}
+      action={GUIDE_TOGGLE_AMOUNTS}
+      label={hideAmounts ? 'Mostrar montos' : 'Ocultar montos'}
+      size={buttonSize}
+    />
+  );
+  const refreshButton = <SmallButton icon="refresh" action={GUIDE_REFRESH} label="Actualizar" size={buttonSize} />;
+
+  const footerRow = !stale && !footer ? null : stale ? (
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri: 'econeko://tarjetas' }}
+      accessibilityLabel="Actualizar saldos"
+      style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: W.redSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 }}
+    >
+      <Icon name="alert" color={W.redInk} size={12} />
+      <Txt
+        text={staleText}
+        style={{ marginLeft: 5, fontSize: 11, fontWeight: '700', color: W.redInk }}
+      />
+    </FlexWidget>
+  ) : (
+    <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Icon name={offline ? 'wifiOff' : 'calendar'} color={offline ? W.orange : W.subtle} size={12} />
+      <Txt text={footer} style={{ marginLeft: 5, fontSize: 11, fontWeight: '500', color: offline ? W.orange : W.muted }} />
+    </FlexWidget>
+  );
 
   return (
-    <Card uri="econeko://dashboard">
-      {/* Encabezado: marca + "Te quedan…" + ojo y actualizar */}
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
-        <BrandPill />
-        <FlexWidget style={{ flex: 1, marginLeft: 8 }}>
-          <TextWidget text={label} style={{ fontSize: 12, color: W.muted }} maxLines={1} truncate="END" />
-        </FlexWidget>
-        <HeaderButton
-          icon={hideAmounts ? 'eyeOff' : 'eye'}
-          action={GUIDE_TOGGLE_AMOUNTS}
-          label={hideAmounts ? 'Mostrar montos' : 'Ocultar montos'}
+    <Card uri={DASHBOARD_URL} style={{ flexDirection: 'row' }}>
+      {/* Números */}
+      <FlexWidget
+        style={{ flex: 1, height: 'match_parent', paddingLeft: pad + 2, paddingTop: pad, paddingBottom: pad, paddingRight: 4, flexDirection: 'column' }}
+      >
+        {header}
+        <Txt
+          text={remaining}
+          style={{ marginTop: tall ? 4 : 2, width: 'match_parent', fontSize: amountSize, fontWeight: '900', color: amountColor, adjustsFontSizeToFit: true }}
         />
-        <HeaderButton icon="refresh" action={GUIDE_REFRESH} label="Actualizar" />
+        <FlexWidget style={{ marginTop: tall ? 6 : 4, marginBottom: 4, flexDirection: 'row' }}>
+          <DailyChip deficit={deficit} daily={daily} fontSize={chipFont} />
+        </FlexWidget>
+        <FlexWidget style={{ flex: 1 }} />
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
+          {anotarPill ? (
+            <FlexWidget style={{ marginRight: 8 }}>
+              <PillButton uri={VOICE_NOTE_RECORD_URL} icon="mic" text="Anotar" label="Anotar un gasto con una nota de voz" color={W.green} height={32} fontSize={13} />
+            </FlexWidget>
+          ) : anotarRound ? (
+            <FlexWidget style={{ marginRight: 8 }}>
+              <RoundButton uri={VOICE_NOTE_RECORD_URL} icon="mic" label="Anotar un gasto con una nota de voz" size={28} color={W.green} />
+            </FlexWidget>
+          ) : null}
+          <FlexWidget style={{ flex: 1 }}>{footerRow}</FlexWidget>
+        </FlexWidget>
       </FlexWidget>
 
-      <TextWidget
-        text={remaining}
-        style={{
-          marginTop: size === 'L' ? 2 : 0,
-          width: 'match_parent',
-          fontSize: size === 'L' ? 32 : 28,
-          fontWeight: '900',
-          color: amountColor,
-          adjustsFontSizeToFit: true,
-        }}
-        maxLines={1}
-      />
-
-      {size === 'L' ? (
-        <FlexWidget style={{ flexDirection: 'column', width: 'match_parent' }}>
-          <FlexWidget style={{ height: 1, width: 'match_parent', backgroundColor: W.surface, marginTop: 10, marginBottom: 10 }} />
-          {deficit ? (
-            <>
-              <TextWidget text="Hasta tu próximo ingreso" style={{ fontSize: 11, color: W.muted }} />
-              <TextWidget
-                text="Evita gastos no esenciales"
-                style={{ marginTop: 2, fontSize: 16, fontWeight: '800', color: W.yellow }}
-                maxLines={1}
-                truncate="END"
-              />
-            </>
-          ) : (
-            <>
-              <TextWidget text="No gastes más de" style={{ fontSize: 11, color: W.muted }} />
-              <FlexWidget style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 1 }}>
-                <TextWidget text={daily} style={{ fontSize: 22, fontWeight: '900', color: W.yellow }} />
-                <TextWidget text=" al día" style={{ fontSize: 13, fontWeight: '700', color: W.muted, marginBottom: 3 }} />
-              </FlexWidget>
-            </>
-          )}
+      {/* Ojo, actualizar y Neko asomándose (o solo los botones si no cabe) */}
+      <FlexWidget
+        style={{ height: 'match_parent', paddingTop: pad - 4, paddingRight: showMascot ? 10 : pad - 2, flexDirection: 'column', alignItems: 'flex-end' }}
+      >
+        <FlexWidget style={{ flexDirection: 'row', flexGap: 6 }}>
+          {eyeButton}
+          {refreshButton}
         </FlexWidget>
-      ) : deficit ? (
-        <TextWidget text="Evita gastos no esenciales" style={{ fontSize: 13, fontWeight: '800', color: W.yellow }} maxLines={1} />
-      ) : (
-        <FlexWidget style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-          <TextWidget text="No gastes más de " style={{ fontSize: 12, color: W.muted }} />
-          <TextWidget text={daily} style={{ fontSize: 14, fontWeight: '800', color: W.yellow }} />
-          <TextWidget text=" al día" style={{ fontSize: 12, color: W.muted }} />
-        </FlexWidget>
-      )}
-
-      <FlexWidget style={{ flex: 1 }} />
-
-      {/* Pie: período (o aviso de saldo viejo) + "Anotar" si hay espacio */}
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
-        {stale && !refreshing && !offline ? (
-          <FlexWidget
-            clickAction="OPEN_URI"
-            clickActionData={{ uri: 'econeko://tarjetas' }}
-            accessibilityLabel="Actualizar saldos"
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              backgroundColor: W.redBox,
-              borderRadius: 10,
-              paddingHorizontal: 8,
-              paddingVertical: 4,
-            }}
-          >
-            <Icon name="alert" color={W.redSoft} size={12} />
-            <TextWidget
-              text={`Actualiza ${data.staleAccounts[0]}${data.staleAccounts.length > 1 ? ` y ${data.staleAccounts.length - 1} más` : ''}`}
-              style={{ marginLeft: 5, fontSize: 11, fontWeight: '700', color: W.redSoft }}
-              maxLines={1}
-              truncate="END"
-            />
-          </FlexWidget>
-        ) : (
-          <FlexWidget style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-            <Icon name="calendar" color={W.subtle} size={12} />
-            <TextWidget
-              text={footerText}
-              style={{ marginLeft: 5, fontSize: 11, color: offline ? W.amber : W.muted }}
-              maxLines={1}
-              truncate="END"
-            />
-          </FlexWidget>
-        )}
-
-        {stale && !refreshing && !offline && <FlexWidget style={{ flex: 1 }} />}
-
-        {wide && (
-          <FlexWidget
-            clickAction="OPEN_URI"
-            clickActionData={{ uri: VOICE_NOTE_RECORD_URL }}
-            accessibilityLabel="Anotar un gasto con una nota de voz"
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              marginLeft: 8,
-              backgroundColor: W.green,
-              borderRadius: 14,
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-            }}
-          >
-            <Icon name="mic" color={W.white} size={13} strokeWidth={2.5} />
-            <TextWidget text="Anotar" style={{ marginLeft: 5, fontSize: 12, fontWeight: '700', color: W.white }} />
-          </FlexWidget>
-        )}
+        <FlexWidget style={{ flex: 1 }} />
+        {showMascot ? <Mascot name={mascot} height={mascotH} /> : null}
       </FlexWidget>
     </Card>
   );

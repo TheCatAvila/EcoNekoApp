@@ -262,10 +262,31 @@ es solo JavaScript. La API tiene que tener los datos de transferencia (`/transfe
 | En la llamada: evento `cards`; se abre una hoja con los datos (sin cortar) y queda el botón "Ver tus datos de transferencia"; también salen en el resumen | `services/voiceService.ts`, `hooks/useVoiceCall.ts` (`cards`), `screens/VoiceCallScreen.tsx` |
 
 ### Para tener en cuenta
-- Las vistas previas de los widgets (`assets/widget/*-preview.png`) todavía muestran el gato anterior; se pueden
-  regenerar con una captura del widget nuevo.
 - El ícono de notificaciones (`assets/notifications/neko-notification.png`) tiene que ser una silueta blanca: no se
   cambió por el logo a color.
+
+## Widgets: arreglo del dibujo y rediseño con Neko (2026-12-13)
+
+Solo JavaScript y PNG: basta con un build nuevo de EAS para que el selector de widgets muestre las vistas previas
+nuevas (`app.json` no cambia). Los widgets que ya están en el escritorio se redibujan solos en la próxima
+actualización; para verlos al tiro, quitarlos y ponerlos de nuevo.
+
+| Pieza | Archivos |
+|---|---|
+| **Bug**: los widgets usaban Fragments (`<>…</>`) y `react-native-android-widget` no los entiende: el árbol fallaba al armarse y el widget se quedaba con la última imagen que sí se pudo dibujar (la de un tamaño chico, estirada y cortada). Pasaba en "Te quedan hoy" grande, NekoAI de 1 fila con espacio y Nota de voz 2×2 | `widget/guide/NekoGuideWidget`, `widget/NekoAssistantWidget`, `widget/NekoVoiceNoteWidget` |
+| **Bug**: el texto crecía con el tamaño de letra del sistema y se salía de la tarjeta ("Evita gastos extra" cortado). Ahora todo texto pasa por `Txt` (`allowFontScaling={false}`) y el monto usa el alto que queda | `widget/ui.tsx` (`Txt`) |
+| Montos con signo bien puesto: `-$1.514.667` en vez de `$-1.514.667` (no depende de Intl del teléfono) | `widget/ui.tsx` (`money`) |
+| Si un diseño igual falla, se dibuja una tarjeta "Abrir EcoNeko" en vez de dejar la imagen vieja | `widget/widgetTaskHandler.tsx` (`safeRender`) |
+| Rediseño: tarjeta con el degradé crema → lima de la app y borde suave, tinta y manchas de Neko (naranjo `#F38C39`, negro `#3B4456`), máximo diario sobre la moneda amarilla, "Evita gastos extra" en el rojo del collar | `widget/ui.tsx` (`W`, `Card`) |
+| Neko asomándose desde abajo: saludando (Te quedan hoy), revisando la cuenta (en rojo) y con la patita en la oreja (NekoAI y Nota de voz) | `assets/widget/neko-wave.png`, `neko-docs.png`, `neko-listen.png`, `widget/ui.tsx` (`Mascot`) |
+| Cara de Neko sin recortes: cabeza completa (orejas incluidas), collar y moneda dentro del círculo, sobre crema. Cambia en toda la app (avatar de NekoAI, tips, llamada) y en el anillo de los widgets | `assets/brand/neko-face.png`, `assets/brand/neko-avatar-ring.png` |
+| Vistas previas del selector de widgets con el diseño nuevo | `assets/widget/*-preview.png` |
+
+### Tamaños que se probaron
+- Te quedan hoy: 2×1, 3×1, 4×1, 2×2, 3×2, 4×2, 4×3 y 5×2; normal, en rojo, saldo viejo, sin conexión, montos ocultos,
+  sin sesión y error.
+- NekoAI: 2×1 (solo botones), 3×1 (avatar + texto), 4×1 (Neko + texto), 2×2, 3×2 y 4×2.
+- Nota de voz: 1×1 (incluso 56 dp), 2×1 y 2×2.
 
 ## Pendiente
 
