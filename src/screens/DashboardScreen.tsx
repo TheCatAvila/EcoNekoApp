@@ -9,12 +9,11 @@ import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
 import DashboardCharts from '../components/dashboard/charts/DashboardCharts';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
-import NekoPageTip from '../components/neko/NekoPageTip';
 import AddIncomeModal from '../components/dashboard/AddIncomeModal';
 import SpendingGuideHome from '../components/guide/SpendingGuideHome';
 import PeriodSummaryCard from '../components/guide/PeriodSummaryCard';
 import OnboardingCard from '../components/habit/OnboardingCard';
-import NekoTipsPanel from '../components/habit/NekoTipsPanel';
+import NotificationsBell from '../components/home/NotificationsBell';
 import { getHabitHome, type HabitHome } from '../services/habitService';
 import { formatGuideDate, getSpendingGuide, type SpendingGuide } from '../services/guideService';
 import { CallNekoCard } from '../components/neko/CallNeko';
@@ -168,7 +167,7 @@ export default function DashboardScreen() {
             }
           />
         </View>
-        {/* Plan (invita a mejorar si es Gratis) y Mi cuenta: planes, reportes, cerrar sesión */}
+        {/* Plan (invita a mejorar si es Gratis), avisos y Mi cuenta: planes, reportes, cerrar sesión */}
         <View className="flex-row items-center gap-1.5">
           <Pressable
             onPress={() => router.push('/planes')}
@@ -183,6 +182,7 @@ export default function DashboardScreen() {
               {isFree ? 'Mejorar' : plan.name}
             </Text>
           </Pressable>
+          <NotificationsBell habit={habit} onHabitChanged={fetchHabit} />
           <Pressable
             onPress={() => router.push('/cuenta')}
             accessibilityLabel="Mi cuenta"
@@ -194,15 +194,10 @@ export default function DashboardScreen() {
         </View>
       </View>
 
-      <NekoPageTip pathname="/dashboard" />
-
-      {/* Anotar por voz es lo más rápido: la llamada va arriba, antes de los números */}
-      <CallNekoCard />
-
+      {/* Primeros pasos (solo usuarios nuevos). Los demás avisos y consejos viven en la campanita */}
       {habit?.onboarding && <OnboardingCard onboarding={habit.onboarding} onChanged={fetchHabit} />}
 
-      {habit && <NekoTipsPanel habit={habit} onChanged={fetchHabit} />}
-
+      {/* Lo importante primero: cuánto te queda */}
       {summary && (
         <SpendingGuideHome
           guide={summary}
@@ -216,6 +211,9 @@ export default function DashboardScreen() {
       <PeriodSummaryCard refreshKey={chartsKey} />
 
       <DashboardCharts refreshKey={chartsKey} />
+
+      {/* La llamada siempre está en el botón flotante; aquí, al final, como invitación */}
+      <CallNekoCard />
     </Screen>
   );
 }

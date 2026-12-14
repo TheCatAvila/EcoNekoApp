@@ -115,6 +115,38 @@ function DailyChip({ deficit, daily, fontSize }: { deficit: boolean; daily: stri
   );
 }
 
+/** "Con tu sueldo: -$14.667": con cuánto quedas cuando llega el sueldo, en rojo o verde. */
+function AfterChip({ label, amount, fontSize }: { label: string; amount: number | string; fontSize: number }) {
+  const negative = typeof amount === 'number' && amount < 0;
+  return (
+    <FlexWidget
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: negative ? W.redSoft : W.greenSoft,
+        borderRadius: 999,
+        paddingHorizontal: 9,
+        paddingVertical: Math.round(fontSize * 0.28),
+      }}
+    >
+      <Txt text={label} style={{ fontSize: fontSize - 1, fontWeight: '600', color: negative ? W.redInk : W.greenDark }} />
+      <Txt
+        text={typeof amount === 'number' ? money(amount) : amount}
+        style={{ fontSize: fontSize + 1, fontWeight: '900', color: negative ? W.red : W.greenDark }}
+      />
+    </FlexWidget>
+  );
+}
+
+/** La etiqueta más larga que quepa delante del monto: "Con tu sueldo (30 dic): " → "Con tu sueldo: " → "Con sueldo: ". */
+function afterLabel(data: GuideWidgetData, amountText: string, available: number, fontSize = 11) {
+  const income = (data.incomeName ?? 'sueldo').trim().toLowerCase();
+  const date = data.afterNextIncomeDate ? shortDate(data.afterNextIncomeDate) : '';
+  const options = [date ? `Con tu ${income} (${date}): ` : '', `Con tu ${income}: `, 'Con sueldo: ', 'Sueldo: ', '→ '].filter(Boolean);
+  const amountW = textW(amountText, fontSize + 1) * 1.1;
+  return options.find((o) => textW(o, fontSize) + amountW <= available) ?? '→ ';
+}
+
 /** Sin sesión o sin datos todavía: Neko saluda y explica. */
 function MessageCard({ title, text, uri, refresh, width, height }: { title: string; text: string; uri: string; refresh?: boolean; width: number; height: number }) {
   const mascotH = Math.round(clamp(height * 0.82, 40, 110));
@@ -171,6 +203,9 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
   const daily = hideAmounts ? HIDDEN : money(data.dailyRecommended);
   const amountColor = deficit && !hideAmounts ? W.red : W.ink;
   const mascot: MascotName = deficit ? 'docs' : 'wave';
+  // Con cuánto quedas cuando llegue el sueldo (null si no hay ingreso por llegar)
+  const after = typeof data.afterNextIncome === 'number' ? data.afterNextIncome : null;
+  const afterText = hideAmounts ? HIDDEN : after !== null ? money(after) : '';
 
   // ── Compacto: 1 fila (4×1) o 2×1 ──
   if (height < 104) {
@@ -184,6 +219,8 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
     const mascotW = mascotWidth(mascot, mascotH);
     const showMic = width >= 290;
     const showMascot = width - mascotW - (showMic ? 46 : 0) >= 120;
+    // Ancho para el texto del chip (lo que queda a la izquierda, menos márgenes del chip)
+    const compactTextW = width - (showMascot ? mascotW + 8 : 0) - (showMic ? 46 : 0) - 14 - 6 - 18;
 
     return (
       <Card uri={DASHBOARD_URL} style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -199,7 +236,11 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
             style={{ width: 'match_parent', fontSize: amountSize, fontWeight: '900', color: amountColor, adjustsFontSizeToFit: true }}
           />
           <FlexWidget style={{ marginTop: 3, flexDirection: 'row' }}>
-            <DailyChip deficit={deficit} daily={daily} fontSize={chipFont} />
+            {deficit && after !== null ? (
+              <AfterChip label={afterLabel(data, afterText, compactTextW, chipFont)} amount={hideAmounts ? HIDDEN : after} fontSize={chipFont} />
+            ) : (
+              <DailyChip deficit={deficit} daily={daily} fontSize={chipFont} />
+            )}
           </FlexWidget>
         </FlexWidget>
         {showMic ? (
@@ -248,7 +289,11 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
             style={{ marginTop: 4, width: 'match_parent', fontSize: amountSize, fontWeight: '900', color: amountColor, adjustsFontSizeToFit: true }}
           />
           <FlexWidget style={{ marginTop: 6, flexDirection: 'row' }}>
-            <DailyChip deficit={deficit} daily={daily} fontSize={chipFont} />
+            {deficit && after !== null ? (
+              <AfterChip label={afterLabel(data, afterText, width - pad * 2 - 18, chipFont)} amount={hideAmounts ? HIDDEN : after} fontSize={chipFont} />
+            ) : (
+              <DailyChip deficit={deficit} daily={daily} fontSize={chipFont} />
+            )}
           </FlexWidget>
         </FlexWidget>
         <FlexWidget style={{ flex: 1, width: 'match_parent', flexDirection: 'row', alignItems: 'flex-end' }}>
@@ -279,7 +324,9 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
   const showAnotar = width >= 200;
   const stale = data.staleAccounts.length > 0 && !refreshing && !offline;
   // "Anotar": píldora con texto si hay alto; si no (o si hay que mostrar el aviso de saldo viejo), el micrófono redondo
-  const anotarPill = showAnotar && tall && !stale && !offline;
+  // Con "Cuando llegue tu sueldo" al pie, el anotar pasa a ser el micrófono redondo para que quepa el dato
+  const hasAfter = after !== null;
+  const anotarPill = showAnotar && tall && !stale && !offline && !hasAfter;
   const anotarRound = showAnotar && !anotarPill;
   const footerH = anotarPill ? 32 : anotarRound ? 28 : 16;
   const chipH = chipFont * 1.3 + chipFont * 0.56;
@@ -316,7 +363,10 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
   );
   const refreshButton = <SmallButton icon="refresh" action={GUIDE_REFRESH} label="Actualizar" size={buttonSize} />;
 
-  const footerRow = !stale && !footer ? null : stale ? (
+  const showAfter = after !== null && !stale && !offline && !refreshing;
+  const footerRow = showAfter ? (
+    <AfterChip label={afterLabel(data, afterText, footerAvail + 2, 11)} amount={hideAmounts ? HIDDEN : (after ?? 0)} fontSize={11} />
+  ) : !stale && !footer ? null : stale ? (
     <FlexWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'econeko://tarjetas' }}

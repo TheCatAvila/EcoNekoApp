@@ -4,7 +4,11 @@ const clpFormatter = new Intl.NumberFormat('es-CL', {
   maximumFractionDigits: 0,
 });
 
-export const formatCLP = (amount: number | null | undefined) => clpFormatter.format(amount ?? 0);
+/** "$185.430" / "-$1.514.667" (en Android, Intl deja el signo después del "$": "$-1.514.667"). */
+export const formatCLP = (amount: number | null | undefined) => {
+  const value = Math.round(amount ?? 0) || 0; // sin "-$0"
+  return value < 0 ? `-${clpFormatter.format(-value)}` : clpFormatter.format(value);
+};
 
 const oneDecimal = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 });
 

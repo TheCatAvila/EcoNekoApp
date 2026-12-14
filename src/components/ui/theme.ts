@@ -38,7 +38,18 @@ export const colors = {
   pink700: '#be185d',
   orange700: '#c2410c',
   indigo700: '#4338ca',
+  // Paleta de Neko (igual que tailwind.config.js → neko.*)
+  nekoInk: '#1F2430',
+  nekoSlate: '#3B4456',
+  nekoMuted: '#6F6556',
+  nekoOrange: '#F38C39',
+  nekoCream: '#FFF4DE',
+  nekoLime: '#F1F9E4',
+  nekoLine: '#F0DDB8',
 } as const;
+
+/** Tarjetas cálidas (la guía de gasto, la invitación a llamar): degradé crema → lima, como los widgets. */
+export const warmCardGradient = [colors.nekoCream, colors.nekoLime] as const;
 
 /** Gradiente de marca (from-red-500 via-yellow-400 to-green-500). */
 export const brandGradient = [colors.red500, colors.yellow400, colors.green500] as const;

@@ -14,6 +14,13 @@ export interface GuideWidgetData {
   incomeName: string | null;
   /** 'YYYY-MM-DD': fin del período (fin de mes o día del sueldo). */
   periodEnd: string;
+  /**
+   * Con cuánto quedas cuando llegue tu sueldo (o tus ingresos por recibir), después de pagar todo.
+   * null si no hay un ingreso por llegar. Puede faltar en datos guardados por una versión anterior.
+   */
+  afterNextIncome?: number | null;
+  /** 'YYYY-MM-DD': cuándo llega ese ingreso. */
+  afterNextIncomeDate?: string | null;
   /** Cuentas con el saldo muy viejo: el número no es confiable hasta actualizarlas. */
   staleAccounts: string[];
   /** ISO: cuándo se pidió a la API. */
@@ -36,6 +43,8 @@ export const toWidgetData = (guide: SpendingGuide): GuideWidgetData => ({
   isCalendarMonth: guide.period.isCalendarMonth,
   incomeName: guide.period.primaryIncomeName ?? null,
   periodEnd: guide.period.end,
+  afterNextIncome: guide.nextSalaryAmount > 0 || guide.pendingIncomesTotal > 0 ? guide.afterNextIncome : null,
+  afterNextIncomeDate: guide.afterNextIncomeDate ?? guide.period.end,
   staleAccounts: guide.accounts.filter((a) => a.freshness.status === 'stale').map((a) => a.name),
   fetchedAt: new Date().toISOString(),
 });

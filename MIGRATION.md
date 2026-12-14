@@ -265,6 +265,24 @@ es solo JavaScript. La API tiene que tener los datos de transferencia (`/transfe
 - El ícono de notificaciones (`assets/notifications/neko-notification.png`) tiene que ser una silueta blanca: no se
   cambió por el logo a color.
 
+## Inicio más limpio, tarjeta cálida y Neko en todos lados (2026-12-14)
+
+Hay que generar un **APK nuevo** (cambió el ícono de la app) y, al probar con `npx expo start`, partir con
+`npx expo start -c` (se agregaron colores a `tailwind.config.js`).
+
+| Pieza | Archivos |
+|---|---|
+| **Campanita de avisos** en el encabezado del inicio, con contador: borradores por confirmar, consejos de Neko (se pueden ocultar), revisión semanal, cierre del periodo y el tip de subir la cartola. Antes iban en fila sobre los números | `components/home/NotificationsBell.tsx` (nuevo), `components/neko/NekoPageTip.tsx` (`usePageTip`), se borró `components/habit/NekoTipsPanel.tsx` |
+| Los números primero: "¿Compraste algo? Llamar a NekoAI" pasa al final del inicio, ya sin el aviso de borradores (está en la campanita) | `screens/DashboardScreen.tsx`, `components/neko/CallNeko.tsx` |
+| **Botón flotante**: Neko grande con el anillo de marca y un teléfono verde chico en la esquina | `components/neko/CallNeko.tsx` (`CallNekoFab`) |
+| **Tarjeta "Te quedan" sin negro**: degradé crema → lima de los widgets, Neko asomándose por arriba (saludando, o revisando la cuenta si estás en rojo), máximo diario sobre la moneda amarilla y el desglose en claro | `components/guide/SpendingGuideHome.tsx`, `components/brand/Brand.tsx` (`NekoPeek`) |
+| **"Cuando llegue tu sueldo" destacado**: justo bajo "Te quedan", con su propio número grande en rojo, ámbar o verde | `components/guide/SpendingGuideHome.tsx` |
+| Ese mismo dato en el widget "Te quedan hoy": "Con tu sueldo: -$14.667" al pie (2 filas) o en lugar de "Evita gastos extra" (1 fila y 2×2) | `widget/guide/guideWidgetData.ts` (`afterNextIncome`), `widget/guide/NekoGuideWidget.tsx` |
+| Paleta de Neko en Tailwind (`neko-ink`, `neko-muted`, `neko-coin-soft`, `neko-line`…) y `warmCardGradient` | `tailwind.config.js`, `components/ui/theme.ts` |
+| Montos negativos como `-$1.514.667` en toda la app (Intl de Android ponía `$-1.514.667`) | `lib/currency.ts` |
+| **Ícono de la app** completo: el logo se achicó a la zona segura del ícono adaptativo (antes se cortaban las orejas y la billetera) | `assets/brand/adaptive-icon.png` |
+| **Neko centrado en la llamada**: el avatar usa tamaños explícitos (con `className` el anillo quedaba más chico que la cara) | `screens/VoiceCallScreen.tsx` |
+
 ## Widgets: arreglo del dibujo y rediseño con Neko (2026-12-13)
 
 Solo JavaScript y PNG: basta con un build nuevo de EAS para que el selector de widgets muestre las vistas previas

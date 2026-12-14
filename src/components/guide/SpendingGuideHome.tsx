@@ -17,7 +17,24 @@ import {
 import { formatCLP } from '../../lib/currency';
 import { confirmPendingIncome } from '../../services/incomesService';
 import { formatGuideDate, monthLabel, type SpendingGuide } from '../../services/guideService';
-import { colors } from '../ui/theme';
+import { colors, warmCardGradient } from '../ui/theme';
+import { Gradient } from '../ui/Gradient';
+import { NekoPeek } from '../brand/Brand';
+
+/** Cuánto se asoma Neko sobre la tarjeta principal. */
+const PEEK = 58;
+
+/** Rayita tricolor de la marca (como en los widgets). */
+function BrandBar() {
+  return (
+    <Gradient
+      colors={[colors.red500, colors.yellow400, colors.green500]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 0 }}
+      style={{ width: 22, height: 4, borderRadius: 2 }}
+    />
+  );
+}
 
 interface Props {
   guide: SpendingGuide;
@@ -56,8 +73,9 @@ function Row({ label, value, valueClass = 'font-bold text-neutral-900' }: { labe
 const daysText = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
 
 /**
- * v2: inicio nuevo. Dos números ("Te quedan" y "Te recomendamos no gastar más de") y el desglose
- * "¿Por qué este número?" para que el cálculo se entienda, no solo se lea.
+ * v2: inicio nuevo. Los números ("Te quedan", "Cuando llegue tu sueldo" y "Te recomendamos no gastar más de")
+ * en una tarjeta cálida con Neko asomándose, y el desglose "¿Por qué este número?" para que el cálculo se
+ * entienda, no solo se lea.
  */
 export default function SpendingGuideHome({ guide, onChanged }: Props) {
   const [showWhy, setShowWhy] = useState(false);
@@ -88,12 +106,13 @@ export default function SpendingGuideHome({ guide, onChanged }: Props) {
     }
   };
 
+  // Rojo: ni con el sueldo alcanza · Ámbar: hoy en rojo, pero el sueldo lo arregla · Verde: todo bien
   const nextIncomeTone =
     guide.afterNextIncome < 0
-      ? { box: 'bg-red-500/10 border-red-500/30', text: 'text-red-100' }
+      ? { box: 'bg-red-50 border-red-200', iconBox: 'bg-red-100', icon: colors.red600, title: 'text-red-800', amount: 'text-red-600', text: 'text-red-800/80' }
       : guide.isInDeficit
-        ? { box: 'bg-amber-400/10 border-amber-400/30', text: 'text-amber-100' }
-        : { box: 'bg-green-500/10 border-green-500/30', text: 'text-green-100' };
+        ? { box: 'bg-amber-50 border-amber-200', iconBox: 'bg-amber-100', icon: colors.amber700, title: 'text-amber-900', amount: 'text-amber-700', text: 'text-amber-900/80' }
+        : { box: 'bg-green-50 border-green-200', iconBox: 'bg-green-100', icon: colors.green700, title: 'text-green-900', amount: 'text-green-700', text: 'text-green-900/80' };
 
   return (
     <View className="gap-4" accessibilityLabel="Guía de gasto">
@@ -118,188 +137,211 @@ export default function SpendingGuideHome({ guide, onChanged }: Props) {
         </View>
       )}
 
-      {/* 1. Los dos números */}
-      <View className="rounded-3xl bg-neutral-900 p-6">
-        <View>
-          <Text className="text-sm text-neutral-400">Te quedan {untilText}</Text>
-          <Text className={`mt-1 text-4xl font-black ${guide.isInDeficit ? 'text-red-400' : 'text-white'}`}>
+      {/* 1. Los números, en una tarjeta cálida con Neko asomándose por arriba */}
+      <View style={{ paddingTop: PEEK }}>
+        {/* Neko va detrás: la tarjeta le tapa el corte de abajo */}
+        <NekoPeek
+          name={guide.isInDeficit ? 'docs' : 'wave'}
+          height={PEEK + 14}
+          style={{ position: 'absolute', top: 0, right: 26 }}
+        />
+        <Gradient
+          colors={warmCardGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ borderRadius: 24, borderWidth: 1, borderColor: colors.nekoLine, padding: 20 }}
+        >
+          {/* Te quedan */}
+          <View className="flex-row items-center gap-2">
+            <BrandBar />
+            <Text className="text-sm font-semibold text-neko-muted">Te quedan {untilText}</Text>
+          </View>
+          <Text
+            className={`mt-1 text-4xl font-black ${guide.isInDeficit ? 'text-red-600' : 'text-neko-ink'}`}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
             {formatCLP(guide.remaining)}
           </Text>
-          <View className="mt-2 flex-row items-center gap-1.5">
-            <CalendarClock size={14} color={colors.neutral400} />
-            <Text className="flex-1 text-xs text-neutral-400">
+          <View className="mt-1.5 flex-row items-center gap-1.5">
+            <CalendarClock size={14} color={colors.nekoMuted} />
+            <Text className="flex-1 text-xs text-neko-muted">
               {period.isCalendarMonth
                 ? `Faltan ${daysText(period.daysLeft)} para fin de mes`
                 : `${period.primaryIncomeName ?? 'Tu sueldo'} llega el ${formatGuideDate(period.end)} · faltan ${daysText(period.daysLeft)}`}
             </Text>
           </View>
-        </View>
 
-        <View className="mt-6 border-t border-neutral-800 pt-6">
-          <Text className="text-sm text-neutral-400">Te recomendamos no gastar más de</Text>
-          <Text className="mt-1 text-4xl font-black text-yellow-400">
-            {formatCLP(guide.dailyRecommended)}
-            <Text className="text-lg font-bold text-neutral-400"> al día</Text>
-          </Text>
-          <Text className="mt-2 text-xs text-neutral-400">
-            {guide.isInDeficit
-              ? 'Lo que debes pagar supera tu dinero disponible: evita gastos no esenciales hasta tu próximo ingreso.'
-              : 'Así llegas tranquilo a tu próximo ingreso, con todo lo que debes pagar ya apartado.'}
-          </Text>
-        </View>
-
-        {/* "Cuando llegue tu sueldo": hoy puedes estar en rojo y aun así cerrar en 0 con tu próximo pago */}
-        {hasNextIncome && (
-          <View className={`mt-5 rounded-2xl border px-4 py-3 ${nextIncomeTone.box}`}>
-            <View className="flex-row flex-wrap items-baseline justify-between gap-2">
+          {/* "Cuando llegue tu sueldo": hoy puedes estar en rojo y aun así cerrar en 0 con tu próximo pago.
+              Es el segundo número más importante: va grande, justo debajo del primero. */}
+          {hasNextIncome && (
+            <View className={`mt-4 rounded-2xl border px-4 py-3.5 ${nextIncomeTone.box}`}>
               <View className="flex-row items-center gap-2">
-                <Waves size={16} color={colors.neutral300} />
-                <Text className={`text-sm font-bold ${nextIncomeTone.text}`}>
+                <View className={`h-7 w-7 items-center justify-center rounded-lg ${nextIncomeTone.iconBox}`}>
+                  <Waves size={15} color={nextIncomeTone.icon} />
+                </View>
+                <Text className={`flex-1 text-sm font-bold ${nextIncomeTone.title}`}>
                   {guide.nextSalaryAmount > 0
-                    ? `Cuando llegue tu ${salaryName}${afterDate ? ` (${formatGuideDate(afterDate)})` : ''}`
-                    : `Cuando lleguen tus ingresos${afterDate ? ` (${formatGuideDate(afterDate)})` : ''}`}
+                    ? `Cuando llegue tu ${salaryName}${afterDate ? ` · ${formatGuideDate(afterDate)}` : ''}`
+                    : `Cuando lleguen tus ingresos${afterDate ? ` · ${formatGuideDate(afterDate)}` : ''}`}
                 </Text>
               </View>
-              <Text className={`text-xl font-black ${nextIncomeTone.text}`}>
-                {guide.afterNextIncome < 0 ? '' : 'quedas en '}
-                {formatCLP(guide.afterNextIncome)}
+              <View className="mt-1.5 flex-row items-baseline gap-1.5">
+                {guide.afterNextIncome >= 0 && <Text className={`text-sm font-semibold ${nextIncomeTone.title}`}>quedas en</Text>}
+                <Text className={`text-3xl font-black ${nextIncomeTone.amount}`} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatCLP(guide.afterNextIncome)}
+                </Text>
+              </View>
+              <Text className={`mt-1 text-xs leading-relaxed ${nextIncomeTone.text}`}>
+                {guide.afterNextIncome < 0
+                  ? `Ni con lo que te llega alcanza para todo lo que debes: te faltarían ${formatCLP(-guide.afterNextIncome)}. Revisa qué gasto puedes pausar o qué pago puedes mover.`
+                  : guide.isInDeficit
+                    ? `Hoy te faltan ${formatCLP(-guide.remaining)}, pero con lo que te llega alcanzas a pagar todo y partes el próximo periodo con ${formatCLP(guide.afterNextIncome)}. Mientras tanto, evita gastos que no sean esenciales.`
+                    : `Con lo que te queda más lo que te llega, partes el próximo periodo con ${formatCLP(guide.afterNextIncome)} (antes de sus propios gastos).`}
               </Text>
             </View>
-            <Text className={`mt-1 text-xs opacity-90 ${nextIncomeTone.text}`}>
-              {guide.afterNextIncome < 0
-                ? `Ni con lo que te llega alcanza para todo lo que debes: te faltarían ${formatCLP(-guide.afterNextIncome)}. Revisa qué gasto puedes pausar o qué pago puedes mover.`
-                : guide.isInDeficit
-                  ? `Hoy te faltan ${formatCLP(-guide.remaining)}, pero con lo que te llega alcanzas a pagar todo y partes el próximo periodo con ${formatCLP(guide.afterNextIncome)}. Mientras tanto, evita gastos que no sean esenciales.`
-                  : `Con lo que te queda más lo que te llega, partes el próximo periodo con ${formatCLP(guide.afterNextIncome)} (antes de sus propios gastos).`}
-            </Text>
-          </View>
-        )}
+          )}
 
-        {staleAccounts.length > 0 && guide.oldestDataDate && (
-          <View className="mt-5 gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3">
-            <Text className="text-xs text-red-100">
-              Calculado con datos del {formatGuideDate(guide.oldestDataDate)} en {staleAccounts.map((a) => a.name).join(', ')}.
-              Actualízalas para que el número sea real.
-            </Text>
-            <Pressable onPress={() => router.push('/tarjetas')} className="flex-row items-center gap-1 self-start" hitSlop={6}>
-              <RefreshCw size={14} color="#fee2e2" />
-              <Text className="text-xs font-bold text-red-100 underline">Actualizar</Text>
-            </Pressable>
-          </View>
-        )}
-
-        <Pressable
-          onPress={() => setShowWhy((v) => !v)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showWhy }}
-          className="mt-5 flex-row items-center gap-2 self-start"
-          hitSlop={6}
-        >
-          <CircleHelp size={16} color={colors.neutral200} />
-          <Text className="text-sm font-bold text-neutral-200">¿Por qué este número?</Text>
-          {showWhy ? <ChevronUp size={16} color={colors.neutral200} /> : <ChevronDown size={16} color={colors.neutral200} />}
-        </Pressable>
-
-        {/* 2. El desglose */}
-        {showWhy && (
-          <View className="mt-4 gap-3 rounded-2xl bg-neutral-800/60 p-4">
-            <View>
-              <View className="flex-row justify-between">
-                <Text className="text-sm font-bold text-white">Tienes</Text>
-                <Text className="text-sm font-bold text-white">{formatCLP(guide.availableMoney)}</Text>
-              </View>
-              <View className="mt-1 gap-0.5">
-                {guide.moneyAccounts.map((a) => (
-                  <View key={a.accountId} className="flex-row justify-between">
-                    <Text className="text-xs text-neutral-400">{a.name}</Text>
-                    <Text className="text-xs text-neutral-400">
-                      {a.isEstimate ? '~' : ''}
-                      {formatCLP(a.balance)}
-                    </Text>
-                  </View>
-                ))}
-                {guide.moneyAccounts.length === 0 && (
-                  <Text className="text-xs text-neutral-400">Aún no agregas cuentas de dinero.</Text>
-                )}
-              </View>
-              {guide.moneyAccounts.some((a) => a.isEstimate) && (
-                <Text className="mt-1 text-[11px] text-neutral-500">
-                  ~ = estimado con los gastos que anotaste desde tu última actualización.
-                </Text>
-              )}
+          {/* Máximo al día, sobre la moneda amarilla */}
+          <View className="mt-5 border-t border-neko-line pt-4">
+            <Text className="text-sm font-semibold text-neko-muted">Te recomendamos no gastar más de</Text>
+            <View className="mt-1.5 flex-row items-baseline gap-1 self-start rounded-2xl bg-neko-coin-soft px-3 py-1">
+              <Text className="text-3xl font-black text-neko-ink">{formatCLP(guide.dailyRecommended)}</Text>
+              <Text className="text-base font-bold text-neko-muted">al día</Text>
             </View>
+            <Text className="mt-2 text-xs text-neko-muted">
+              {guide.isInDeficit
+                ? 'Lo que debes pagar supera tu dinero disponible: evita gastos no esenciales hasta tu próximo ingreso.'
+                : 'Así llegas tranquilo a tu próximo ingreso, con todo lo que debes pagar ya apartado.'}
+            </Text>
+          </View>
 
-            {guide.deductions.length > 0 && (
-              <View className="gap-2 border-t border-neutral-700 pt-3">
-                {guide.deductions.map((d, i) => (
-                  <View key={`${d.kind}-${d.accountId ?? i}-${i}`}>
-                    <View className="flex-row justify-between gap-3">
-                      <Text className={`flex-1 text-sm ${d.isOverdue ? 'font-bold text-red-300' : 'text-neutral-200'}`}>
-                        − {d.label}
-                        {d.isOverdue ? ' (vencido)' : ''}
-                        {!period.isCalendarMonth && d.dueDate && d.dueDate >= period.end && (
-                          <Text className="text-xs font-normal text-neutral-400"> · vence después de tu {salaryName}</Text>
-                        )}
+          {staleAccounts.length > 0 && guide.oldestDataDate && (
+            <View className="mt-4 gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3">
+              <Text className="text-xs text-red-700">
+                Calculado con datos del {formatGuideDate(guide.oldestDataDate)} en {staleAccounts.map((a) => a.name).join(', ')}.
+                Actualízalas para que el número sea real.
+              </Text>
+              <Pressable onPress={() => router.push('/tarjetas')} className="flex-row items-center gap-1 self-start" hitSlop={6}>
+                <RefreshCw size={14} color={colors.red700} />
+                <Text className="text-xs font-bold text-red-700 underline">Actualizar</Text>
+              </Pressable>
+            </View>
+          )}
+
+          <Pressable
+            onPress={() => setShowWhy((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showWhy }}
+            className="mt-4 flex-row items-center gap-2 self-start"
+            hitSlop={6}
+          >
+            <CircleHelp size={16} color={colors.nekoInk} />
+            <Text className="text-sm font-bold text-neko-ink">¿Por qué este número?</Text>
+            {showWhy ? <ChevronUp size={16} color={colors.nekoInk} /> : <ChevronDown size={16} color={colors.nekoInk} />}
+          </Pressable>
+
+          {/* 2. El desglose */}
+          {showWhy && (
+            <View className="mt-3 gap-3 rounded-2xl border border-neko-line bg-white/80 p-4">
+              <View>
+                <View className="flex-row justify-between">
+                  <Text className="text-sm font-bold text-neko-ink">Tienes</Text>
+                  <Text className="text-sm font-bold text-neko-ink">{formatCLP(guide.availableMoney)}</Text>
+                </View>
+                <View className="mt-1 gap-0.5">
+                  {guide.moneyAccounts.map((a) => (
+                    <View key={a.accountId} className="flex-row justify-between">
+                      <Text className="text-xs text-neko-muted">{a.name}</Text>
+                      <Text className="text-xs text-neko-muted">
+                        {a.isEstimate ? '~' : ''}
+                        {formatCLP(a.balance)}
                       </Text>
-                      <Text className="text-sm font-bold text-white">{formatCLP(d.amount)}</Text>
                     </View>
-                    <Text className="mt-0.5 text-xs text-neutral-400">{d.explanation}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            <View className="gap-1 border-t border-neutral-700 pt-3">
-              <View className="flex-row justify-between">
-                <Text className="text-sm font-bold text-white">Te quedan</Text>
-                <Text className={`text-sm font-bold ${guide.isInDeficit ? 'text-red-300' : 'text-white'}`}>
-                  {formatCLP(guide.remaining)}
-                </Text>
-              </View>
-              {!guide.isInDeficit && (
-                <Text className="text-xs text-neutral-400">
-                  {formatCLP(guide.remaining)} ÷ {daysText(period.daysLeft)} = {formatCLP(guide.dailyRecommended)} al día.
-                </Text>
-              )}
-            </View>
-
-            {hasNextIncome && (
-              <View className="gap-1 border-t border-neutral-700 pt-3">
-                {guide.pendingIncomes.map((p, i) => (
-                  <View key={`in-${p.kind}-${p.transactionId ?? p.chequeId ?? i}`} className="flex-row justify-between gap-3">
-                    <Text className="flex-1 text-sm text-green-300">
-                      + {p.description}
-                      <Text className="text-xs text-neutral-400">
-                        {' '}
-                        · {p.isOverdue ? 'esperado el' : 'el'} {formatGuideDate(p.expectedDate)}
-                      </Text>
-                    </Text>
-                    <Text className="text-sm font-bold text-green-300">{formatCLP(p.amount)}</Text>
-                  </View>
-                ))}
-                {guide.nextSalaryAmount > 0 && (
-                  <View className="flex-row justify-between gap-3">
-                    <Text className="flex-1 text-sm text-green-300">
-                      + Tu {salaryName}
-                      <Text className="text-xs text-neutral-400"> · el {formatGuideDate(period.end)}</Text>
-                    </Text>
-                    <Text className="text-sm font-bold text-green-300">{formatCLP(guide.nextSalaryAmount)}</Text>
-                  </View>
+                  ))}
+                  {guide.moneyAccounts.length === 0 && (
+                    <Text className="text-xs text-neko-muted">Aún no agregas cuentas de dinero.</Text>
+                  )}
+                </View>
+                {guide.moneyAccounts.some((a) => a.isEstimate) && (
+                  <Text className="mt-1 text-[11px] text-neutral-500">
+                    ~ = estimado con los gastos que anotaste desde tu última actualización.
+                  </Text>
                 )}
-                <View className="flex-row justify-between pt-1">
-                  <Text className="text-sm font-bold text-white">Cuando llegue, quedas en</Text>
-                  <Text className={`text-sm font-bold ${guide.afterNextIncome < 0 ? 'text-red-300' : 'text-white'}`}>
-                    {formatCLP(guide.afterNextIncome)}
+              </View>
+
+              {guide.deductions.length > 0 && (
+                <View className="gap-2 border-t border-neko-line pt-3">
+                  {guide.deductions.map((d, i) => (
+                    <View key={`${d.kind}-${d.accountId ?? i}-${i}`}>
+                      <View className="flex-row justify-between gap-3">
+                        <Text className={`flex-1 text-sm ${d.isOverdue ? 'font-bold text-red-600' : 'text-neko-ink'}`}>
+                          − {d.label}
+                          {d.isOverdue ? ' (vencido)' : ''}
+                          {!period.isCalendarMonth && d.dueDate && d.dueDate >= period.end && (
+                            <Text className="text-xs font-normal text-neko-muted"> · vence después de tu {salaryName}</Text>
+                          )}
+                        </Text>
+                        <Text className="text-sm font-bold text-neko-ink">{formatCLP(d.amount)}</Text>
+                      </View>
+                      <Text className="mt-0.5 text-xs text-neko-muted">{d.explanation}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <View className="gap-1 border-t border-neko-line pt-3">
+                <View className="flex-row justify-between">
+                  <Text className="text-sm font-bold text-neko-ink">Te quedan</Text>
+                  <Text className={`text-sm font-bold ${guide.isInDeficit ? 'text-red-600' : 'text-neko-ink'}`}>
+                    {formatCLP(guide.remaining)}
                   </Text>
                 </View>
-                <Text className="text-xs text-neutral-400">
-                  "Te quedan" no cuenta plata que todavía no llega. Esta línea sí: es con cuánto partes el próximo periodo
-                  después de pagar todo.
-                </Text>
+                {!guide.isInDeficit && (
+                  <Text className="text-xs text-neko-muted">
+                    {formatCLP(guide.remaining)} ÷ {daysText(period.daysLeft)} = {formatCLP(guide.dailyRecommended)} al día.
+                  </Text>
+                )}
               </View>
-            )}
-          </View>
-        )}
+
+              {hasNextIncome && (
+                <View className="gap-1 border-t border-neko-line pt-3">
+                  {guide.pendingIncomes.map((p, i) => (
+                    <View key={`in-${p.kind}-${p.transactionId ?? p.chequeId ?? i}`} className="flex-row justify-between gap-3">
+                      <Text className="flex-1 text-sm text-green-700">
+                        + {p.description}
+                        <Text className="text-xs text-neko-muted">
+                          {' '}
+                          · {p.isOverdue ? 'esperado el' : 'el'} {formatGuideDate(p.expectedDate)}
+                        </Text>
+                      </Text>
+                      <Text className="text-sm font-bold text-green-700">{formatCLP(p.amount)}</Text>
+                    </View>
+                  ))}
+                  {guide.nextSalaryAmount > 0 && (
+                    <View className="flex-row justify-between gap-3">
+                      <Text className="flex-1 text-sm text-green-700">
+                        + Tu {salaryName}
+                        <Text className="text-xs text-neko-muted"> · el {formatGuideDate(period.end)}</Text>
+                      </Text>
+                      <Text className="text-sm font-bold text-green-700">{formatCLP(guide.nextSalaryAmount)}</Text>
+                    </View>
+                  )}
+                  <View className="flex-row justify-between pt-1">
+                    <Text className="text-sm font-bold text-neko-ink">Cuando llegue, quedas en</Text>
+                    <Text className={`text-sm font-bold ${guide.afterNextIncome < 0 ? 'text-red-600' : 'text-neko-ink'}`}>
+                      {formatCLP(guide.afterNextIncome)}
+                    </Text>
+                  </View>
+                  <Text className="text-xs text-neko-muted">
+                    "Te quedan" no cuenta plata que todavía no llega. Esta línea sí: es con cuánto partes el próximo periodo
+                    después de pagar todo.
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+        </Gradient>
       </View>
 
       {/* 3. Cuotas: lo que ya está comprometido */}

@@ -241,6 +241,12 @@ export default function VoiceCallScreen({ onClose }: Props) {
 }
 
 /** El gato de NekoAI: el anillo sigue tu voz cuando escucha y late cuando habla. */
+
+/** Avatar de la llamada: anillo de marca de 144 dp y la cara de Neko adentro. */
+const AVATAR = 144;
+const AVATAR_RING = 4;
+const AVATAR_FACE = AVATAR - AVATAR_RING * 2;
+
 function CatAvatar({ status, level, muted }: { status: VoiceCallStatus; level: number; muted: boolean }) {
   const pulse = useRef(new Animated.Value(0)).current;
   const speakingOrConnecting = status === 'speaking' || status === 'connecting';
@@ -273,9 +279,17 @@ function CatAvatar({ status, level, muted }: { status: VoiceCallStatus; level: n
         />
       )}
       <View className="absolute h-40 w-40 rounded-full bg-white/10" style={{ transform: [{ scale: voiceScale }] }} />
-      <Gradient colors={brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="h-36 w-36 rounded-full p-1">
-        <View className="flex-1 overflow-hidden rounded-full">
-          <NekoFace size={136} />
+      {/* Tamaños explícitos y centrado: con className el anillo quedaba más chico que la foto y Neko se veía corrido */}
+      <Gradient
+        colors={brandGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, padding: AVATAR_RING, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <View
+          style={{ width: AVATAR_FACE, height: AVATAR_FACE, borderRadius: AVATAR_FACE / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}
+        >
+          <NekoFace size={AVATAR_FACE} />
           {status === 'thinking' && (
             <View className="absolute inset-0 items-center justify-center bg-neutral-900/55">
               <ActivityIndicator size="large" color={colors.amber400} />

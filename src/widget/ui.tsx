@@ -29,6 +29,7 @@ export const W = {
   redInk: '#B42318',
   green: '#22C55E',
   greenDark: '#15803D',
+  greenSoft: '#DCFCE7',
   white: '#FFFFFF',
   chip: 'rgba(31, 36, 48, 0.06)',
   // Rayita de marca
