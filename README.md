@@ -6,33 +6,85 @@ App móvil de **EcoNeko** (gestor financiero con asistente IA), migrada desde la
 - **NativeWind v4** (Tailwind CSS en React Native; usa Tailwind v3)
 - TypeScript
 
-## Cómo correrla
+## Cómo probarla en el teléfono (APK)
 
-1. Instala dependencias y alinea las versiones con el SDK de Expo:
+La app usa código nativo (llamada con NekoAI, widgets, nota de voz, compras, ingreso con Google), así que
+**Expo Go no sirve**: hay que generar un APK con [EAS Build](https://docs.expo.dev/build/introduction/) e
+instalarlo en el teléfono Android. Hay dos tipos de APK:
 
-   ```bash
-   npm install
-   npx expo install --fix
-   ```
+| Para qué | Perfil | Comando | API |
+|---|---|---|---|
+| **Desarrollar**: el APK trae el cliente de desarrollo y carga el JS desde tu PC; los cambios se ven al guardar | `development` | `npm run build:dev` | La de tu `.env` |
+| **Probar como usuario**: APK independiente, funciona sin PC; para pasárselo a otros o probar los widgets "de verdad" | `qa` | `npm run build:qa` | QA en Cloud Run (está en `eas.json`) |
 
-   > Las dependencias de Expo están con `"*"` en `package.json` a propósito: `expo install --fix`
-   > las fija en las versiones exactas compatibles con SDK 58. Haz commit del `package.json` y el
-   > `package-lock.json` resultantes.
+> `production` genera un `.aab` para Google Play (no se instala directo), y `preview` no tiene la URL de la API:
+> EAS no sube tu `.env` porque está en `.gitignore`. Para probar sin PC, usa `qa`.
 
-2. Crea el archivo `.env` a partir del ejemplo y pon la URL de la API:
+### 1. Preparar (solo la primera vez)
 
-   ```bash
-   cp .env.example .env
-   ```
+```bash
+npm install
+npx expo install --fix            # fija las versiones compatibles con el SDK de Expo
+npm install -g eas-cli
+eas login                         # tu cuenta de Expo (dueña del proyecto en app.json)
+cp .env.example .env              # solo para el perfil development: URL de la API y client ID de Google
+```
 
-   `localhost` **no funciona** desde el celular: usa la IP de tu PC en la red local
-   (ej. `http://192.168.1.20:5000/api`) o la URL publicada en Azure.
+> Las dependencias de Expo están con `"*"` en `package.json` a propósito: `expo install --fix`
+> las fija en las versiones exactas compatibles con SDK 58. Haz commit del `package.json` y el
+> `package-lock.json` resultantes.
 
-3. Inicia el servidor de desarrollo y escanea el QR con **Expo Go**:
+En el `.env`, `localhost` **no funciona** desde el celular: usa la URL **https** de la API (ej. la de Cloud Run
+QA). La llamada usa `wss://` sobre esa misma URL, así que una API local con certificado autofirmado no sirve.
 
-   ```bash
-   npx expo start
-   ```
+### 2. Generar el APK
+
+```bash
+npm run build:qa                  # o npm run build:dev
+```
+
+La compilación corre en los servidores de Expo (unos 10–20 min). La primera vez, EAS pregunta si genera la
+llave de firma (*keystore*): responde que sí y la guarda en tu cuenta; las siguientes compilaciones usan la misma.
+Al terminar, la consola muestra un **enlace y un código QR**; también queda en
+[expo.dev](https://expo.dev) → proyecto `econekoapp` → *Builds*.
+
+### 3. Instalarlo en el teléfono
+
+1. Abre el enlace o escanea el QR **con el teléfono** y descarga el APK.
+2. Ábrelo. Android pide permiso para *instalar apps desconocidas* desde el navegador o el gestor de archivos: dáselo.
+3. Si ya tienes EcoNeko instalado **desde Google Play**, desinstálalo antes: Play firma con otra llave y Android
+   no deja instalar encima ("App no instalada"). Entre APKs de EAS (`development` y `qa`) no hace falta: comparten
+   la llave, así que el nuevo reemplaza al anterior y mantienes la sesión.
+
+### 4. Usarlo
+
+- **APK `qa`**: abre EcoNeko e inicia sesión con una cuenta de QA. Listo.
+- **APK `development`**: en la PC, con el teléfono en la **misma red wifi**:
+
+  ```bash
+  npx expo start
+  ```
+
+  Abre EcoNeko en el teléfono y elige tu PC en la lista (o escanea el QR de la consola). Al guardar un archivo, la
+  app se recarga sola. Si la red no deja conectar (wifi de la U o del trabajo), usa `npx expo start --tunnel`.
+
+Solo hay que **volver a generar el APK** cuando cambian dependencias nativas, `app.json`, `plugins/` o los PNG
+de los widgets; los cambios de JS se ven en el APK `development` sin compilar. En el APK `qa` cualquier cambio
+necesita un APK nuevo.
+
+### Probar los widgets y la llamada
+
+- **Widgets**: mantén presionado el escritorio → *Widgets* → **EcoNeko** → arrastra "Te quedan hoy", "NekoAI" o
+  "Nota de voz". Después de instalar un APK nuevo, quita los widgets y ponlos de nuevo para que se dibujen con
+  el diseño nuevo.
+- **Atajo de llamada**: mantén presionado el ícono de EcoNeko → *Llamar a NekoAI*.
+- **Ingreso con Google**: necesita el SHA-1 de la llave de EAS registrado en Google Cloud (`eas credentials` →
+  Android → muestra el SHA-1). Detalle en [`MIGRATION.md`](MIGRATION.md#ingreso-con-google).
+
+### Ver errores
+
+Con el teléfono conectado por USB y la depuración USB activada: `adb logcat | grep -i -E "ReactNativeJS|econeko"`.
+En el APK `development`, los `console.log` también salen en la consola de `npx expo start`.
 
 ## Estructura
 
