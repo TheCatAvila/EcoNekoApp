@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronRight, FileText, Palette, Pencil, Plus, RefreshCw, Send, Trash2, Wallet, X } from 'lucide-react-native';
+import { ChevronRight, FileText, Palette, Pencil, Plus, RefreshCw, Share2, Trash2, Wallet, X } from 'lucide-react-native';
 import type { Account, CardItem } from '../../types/finance';
 import { formatCLP } from '../../lib/currency';
 import { formatGuideDate } from '../../services/guideService';
@@ -243,7 +243,7 @@ export default function AccountDrawer({
                 )}
                 {canReceiveTransfers(account) && (
                   <ActionRow
-                    icon={(c) => <Send size={20} color={c} />}
+                    icon={(c) => <Share2 size={20} color={c} />}
                     title="Datos para transferir"
                     hint="Cópialos o compártelos sin abrir la app del banco"
                     onPress={() => onTransferInfo(account)}

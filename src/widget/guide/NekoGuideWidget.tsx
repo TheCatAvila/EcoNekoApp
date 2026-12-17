@@ -4,7 +4,7 @@
 //   En rojo: el monto en rojo, "Evita gastos extra" y Neko revisando la cuenta.
 // Sin Fragments (<>…</>) ni texto que crezca con la letra del sistema: ver src/widget/ui.tsx.
 import { FlexWidget } from 'react-native-android-widget';
-import { VOICE_NOTE_RECORD_URL } from '../links';
+import { COPY_TRANSFER_ACTION, VOICE_NOTE_RECORD_URL } from '../links';
 import {
   BrandPill,
   Card,
@@ -70,10 +70,24 @@ interface Props {
   hideAmounts: boolean;
   width: number;
   height: number;
+  /** Se acaban de copiar los datos de transferencia (el botón muestra ✓ un momento). */
+  copied?: boolean;
 }
 
-/** Botón chico redondo (ojo, actualizar). */
-function SmallButton({ icon, action, label, size = 28 }: { icon: 'eye' | 'eyeOff' | 'refresh'; action: string; label: string; size?: number }) {
+/** Botón chico redondo (ojo, actualizar, copiar mis datos). `success` lo pinta verde (✓ "¡Copiado!"). */
+function SmallButton({
+  icon,
+  action,
+  label,
+  size = 28,
+  success = false,
+}: {
+  icon: 'eye' | 'eyeOff' | 'refresh' | 'copy' | 'check';
+  action: string;
+  label: string;
+  size?: number;
+  success?: boolean;
+}) {
   return (
     <FlexWidget
       clickAction={action}
@@ -82,12 +96,12 @@ function SmallButton({ icon, action, label, size = 28 }: { icon: 'eye' | 'eyeOff
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: W.chip,
+        backgroundColor: success ? W.greenSoft : W.chip,
         justifyContent: 'center',
         alignItems: 'center',
       }}
     >
-      <Icon name={icon} color={W.muted} size={Math.round(size * 0.52)} />
+      <Icon name={icon} color={success ? W.greenDark : W.muted} size={Math.round(size * 0.52)} />
     </FlexWidget>
   );
 }
@@ -172,7 +186,7 @@ function MessageCard({ title, text, uri, refresh, width, height }: { title: stri
   );
 }
 
-export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
+export function NekoGuideWidget({ state, hideAmounts, width, height, copied = false }: Props) {
   if (state.kind === 'signed-out') {
     return (
       <MessageCard
@@ -320,7 +334,9 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
   const mascotH = Math.round(clamp(Math.min(height - buttonSize - pad, height * 0.74), 0, Math.min(width - 170, width * 0.36) / 1.1));
   const showMascot = mascotH >= 64;
   const mascotW = showMascot ? mascotWidth(mascot, mascotH) : 0;
-  const leftW = width - mascotW - (showMascot ? 10 : buttonSize * 2 + 20) - pad - 6;
+  // "Mis datos" (copiar los datos de transferencia) junto al ojo y actualizar, si el widget es ancho
+  const showCopy = width >= 250;
+  const leftW = width - mascotW - (showMascot ? 10 : buttonSize * (showCopy ? 3 : 2) + (showCopy ? 26 : 20)) - pad - 6;
   const showAnotar = width >= 200;
   const stale = data.staleAccounts.length > 0 && !refreshing && !offline;
   // "Anotar": píldora con texto si hay alto; si no (o si hay que mostrar el aviso de saldo viejo), el micrófono redondo
@@ -362,6 +378,15 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
     />
   );
   const refreshButton = <SmallButton icon="refresh" action={GUIDE_REFRESH} label="Actualizar" size={buttonSize} />;
+  const copyButton = showCopy ? (
+    <SmallButton
+      icon={copied ? 'check' : 'copy'}
+      action={COPY_TRANSFER_ACTION}
+      label="Copiar mis datos de transferencia"
+      size={buttonSize}
+      success={copied}
+    />
+  ) : null;
 
   const showAfter = after !== null && !stale && !offline && !refreshing;
   const footerRow = showAfter ? (
@@ -420,6 +445,7 @@ export function NekoGuideWidget({ state, hideAmounts, width, height }: Props) {
         style={{ height: 'match_parent', paddingTop: pad - 4, paddingRight: showMascot ? 10 : pad - 2, flexDirection: 'column', alignItems: 'flex-end' }}
       >
         <FlexWidget style={{ flexDirection: 'row', flexGap: 6 }}>
+          {copyButton}
           {eyeButton}
           {refreshButton}
         </FlexWidget>

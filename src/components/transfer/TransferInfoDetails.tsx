@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Check, Copy, Pencil, Share2, Star, Trash2 } from 'lucide-react-native';
-import { buildShareText, copyText, shareText, type TransferInfo } from '../../services/transferInfoService';
+import { buildShareText, copyText, type TransferInfo } from '../../services/transferInfoService';
+import SendTransferSheet from './SendTransferSheet';
 import { colors } from '../ui/theme';
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
  */
 export default function TransferInfoDetails({ info, onEdit, onDelete, deleting = false }: Props) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -118,14 +120,22 @@ export default function TransferInfoDetails({ info, onEdit, onDelete, deleting =
           <Text className="text-sm font-bold text-white">{copied === 'all' ? '¡Copiado!' : 'Copiar todo'}</Text>
         </Pressable>
         <Pressable
-          onPress={() => shareText(`Datos de transferencia · ${info.holderName}`, fullText)}
+          onPress={() => setSending(true)}
           accessibilityRole="button"
-          className="flex-row items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 active:bg-neutral-50"
+          accessibilityLabel="Enviar mis datos por WhatsApp, Instagram u otra app"
+          className="flex-row items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-3 active:bg-teal-700"
         >
-          <Share2 size={16} color={colors.neutral700} />
-          <Text className="text-sm font-bold text-neutral-800">Compartir</Text>
+          <Share2 size={16} color={colors.white} />
+          <Text className="text-sm font-bold text-white">Enviar</Text>
         </Pressable>
       </View>
+
+      <SendTransferSheet
+        open={sending}
+        onClose={() => setSending(false)}
+        text={fullText}
+        subtitle={[info.accountKindLabel, info.bankName].filter(Boolean).join(' · ')}
+      />
     </View>
   );
 }

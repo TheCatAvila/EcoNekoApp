@@ -334,6 +334,27 @@ Se quitaron `components/cards/AccountCard.tsx` y `AddCardModal.tsx` (los reempla
 - La hoja de detalle queda abierta mientras se usa una acción (Ya pagué, Estados de cuenta…): en Android el modal
   de la acción aparece encima. Si en algún teléfono quedara detrás, la salida simple es cerrar la hoja antes de abrirlo.
 
+## Enviar mis datos por WhatsApp, Instagram… y "Mis datos" en los widgets (2026-12-17, solo app)
+
+Solo JavaScript (`expo-clipboard`, `expo-secure-store` y `react-native-android-widget` ya venían):
+**no hace falta un build nuevo de EAS**. No requiere cambios en la API. Es propio de la app: la web no lo tiene.
+
+| Pieza | Archivos |
+|---|---|
+| Ícono de **compartir** (en vez del avión de enviar) en todo lo que lleva a los datos de transferencia: botón "Compartir datos" de cada cuenta, fila de la hoja de detalle, botón del encabezado de Cuentas y borrador de NekoAI | `components/accounts/AccountTiles`, `AccountDrawer`, `screens/CardsScreen`, `components/ai/draftDisplay.ts` |
+| La tarjeta de datos tiene **"Copiar todo"** y **"Enviar"**. "Enviar" abre una hoja con la vista previa del texto, "Copiar datos" y las apps: WhatsApp, Telegram, Instagram, Mensajes, Correo y "Más apps" (el menú de compartir del teléfono). Funciona igual en Cuentas, en el chat y en la llamada | `components/transfer/TransferInfoDetails`, `SendTransferSheet` (nuevo) |
+| Abrir cada app con el texto ya escrito (`whatsapp://send?text=`, `tg://msg?text=`, `sms:?body=`, `mailto:`). Instagram no acepta texto en el enlace: se copia y se abren los mensajes directos con un aviso "pégalos en el chat". Si la app no está, se prueba su web y después el menú de compartir | `lib/shareTargets.ts` (nuevo) |
+| Botón **"Mis datos"** en los widgets: copia los datos principales **sin abrir la app**, con un aviso (Toast) y ✓ "¡Copiado!" por 2 segundos. NekoAI: píldora "Mis datos" arriba a la derecha (2 filas) o tercer botón redondo naranjo (1 fila, si hay espacio). Te quedan hoy: botón chico junto al ojo y actualizar (desde ~4 columnas) | `widget/NekoAssistantWidget`, `widget/guide/NekoGuideWidget`, `widget/ui.tsx` (botones con `action`, íconos copiar y ✓), `widget/links.ts` (`COPY_TRANSFER_ACTION`), `widget/widgetTaskHandler` |
+| Los datos que copian los widgets: se guardan en **SecureStore** (son el RUT y el número de cuenta) cada vez que la app trae los datos de transferencia; si no hay nada guardado, el widget los pide a la API con la sesión guardada. Se borran al cerrar sesión | `lib/transferShareCache.ts` (nuevo), `services/transferInfoService.ts` (`getTransferInfo`), `widget/transfer/copyTransferInfo.ts`, `context/AuthContext` |
+
+### Para tener en cuenta
+- Los íconos de cada app son genéricos (globo de chat, avión, cámara…) con el color y el nombre de la app: lucide ya no
+  trae logos de marcas y no se dibujan a mano.
+- Los widgets que ya están en el escritorio muestran el botón nuevo en su próxima actualización (o al quitarlos y
+  ponerlos de nuevo). Las vistas previas del selector de widgets no cambiaron.
+- Copiar desde el widget usa el portapapeles por detrás: en Android 13+ el sistema muestra su propio aviso de "copiado".
+- Sin probar en un teléfono: el chequeo de tipos no suma errores nuevos.
+
 ## Pendiente
 
 - Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing (sus textos nuevos no aplican a la app), las páginas legales

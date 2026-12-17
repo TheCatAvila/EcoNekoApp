@@ -9,7 +9,7 @@ import {
   Landmark,
   PiggyBank,
   Plus,
-  Send,
+  Share2,
   Wallet,
   X,
 } from 'lucide-react-native';
@@ -437,7 +437,7 @@ export default function CardsScreen() {
             <ActionButton
               variant="light"
               onPress={() => setTransferAccountId(0)}
-              icon={<Send size={16} color={colors.neutral700} />}
+              icon={<Share2 size={16} color={colors.neutral700} />}
               label="Datos para transferir"
             />
           </>

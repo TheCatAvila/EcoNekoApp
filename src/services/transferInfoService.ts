@@ -1,6 +1,7 @@
 import { Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { request } from '../lib/apiClient';
+import { writeTransferShare } from '../lib/transferShareCache';
 
 /**
  * Datos de transferencia por cuenta.
@@ -79,7 +80,20 @@ export function buildShareText(
     .join('\n');
 }
 
-export const getTransferInfo = () => request<TransferInfoOverview>('/transfer-info', { auth: true });
+/**
+ * Los datos guardados y las cuentas sin datos. De paso deja los principales listos para el botón "Copiar mis
+ * datos" de los widgets (o los borra si ya no hay).
+ */
+export async function getTransferInfo(): Promise<TransferInfoOverview> {
+  const overview = await request<TransferInfoOverview>('/transfer-info', { auth: true });
+  const main = overview.items.find((i) => i.isDefault) ?? overview.items[0];
+  await writeTransferShare(
+    main
+      ? { text: buildShareText(main), accountName: main.accountName, bankName: main.bankName, updatedAt: new Date().toISOString() }
+      : null,
+  );
+  return overview;
+}
 
 export const saveTransferInfo = (accountId: number, body: SaveTransferInfo) =>
   request<TransferInfo>(`/transfer-info/${accountId}`, { method: 'PUT', auth: true, body });

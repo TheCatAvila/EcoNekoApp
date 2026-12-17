@@ -96,7 +96,7 @@ export function money(amount: number) {
   return `${rounded < 0 ? '-' : ''}$${digits}`;
 }
 
-type IconName = 'mic' | 'phone' | 'eye' | 'eyeOff' | 'refresh' | 'calendar' | 'alert' | 'wifiOff';
+type IconName = 'mic' | 'phone' | 'eye' | 'eyeOff' | 'refresh' | 'calendar' | 'alert' | 'wifiOff' | 'copy' | 'check';
 
 /** Trazos de lucide-react-native (24×24). */
 const PATHS: Record<IconName, string> = {
@@ -110,6 +110,8 @@ const PATHS: Record<IconName, string> = {
     '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   calendar:
     '<path d="M16 14v2.2l1.6 1"/><path d="M16 2v4"/><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M3 10h5"/><path d="M8 2v4"/><circle cx="16" cy="16" r="6"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   wifiOff:
     '<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>',
@@ -177,24 +179,35 @@ export function BrandPill({ width = 24 }: { width?: number }) {
   );
 }
 
-/** Botón redondo (micrófono verde, llamada en el negro de Neko). */
+/**
+ * Qué hace un botón al tocarlo: abrir un enlace de la app o una acción que resuelve widgetTaskHandler por detrás
+ * (ej: copiar los datos de transferencia sin abrir la app).
+ */
+type ButtonTarget = { uri: string; action?: undefined } | { action: string; uri?: undefined };
+
+const clickProps = (target: ButtonTarget) =>
+  target.action
+    ? { clickAction: target.action }
+    : { clickAction: 'OPEN_URI', clickActionData: { uri: target.uri } };
+
+type ButtonIcon = 'mic' | 'phone' | 'copy' | 'check';
+
+/** Botón redondo (micrófono verde, llamada en el negro de Neko, copiar datos). */
 export function RoundButton({
-  uri,
   icon,
   label,
   size,
   color,
-}: {
-  uri: string;
-  icon: 'mic' | 'phone';
+  ...target
+}: ButtonTarget & {
+  icon: ButtonIcon;
   label: string;
   size: number;
   color: Hex;
 }) {
   return (
     <FlexWidget
-      clickAction="OPEN_URI"
-      clickActionData={{ uri }}
+      {...clickProps(target as ButtonTarget)}
       accessibilityLabel={label}
       style={{
         width: size,
@@ -210,9 +223,8 @@ export function RoundButton({
   );
 }
 
-/** Píldora con ícono y texto ("Anotar", "Nota de voz", "Llamar"). */
+/** Píldora con ícono y texto ("Anotar", "Nota de voz", "Llamar", "Mis datos"). */
 export function PillButton({
-  uri,
   icon,
   text,
   label,
@@ -220,9 +232,10 @@ export function PillButton({
   height = 36,
   fontSize = 13,
   grow,
-}: {
-  uri: string;
-  icon: 'mic' | 'phone';
+  textColor = W.white,
+  ...target
+}: ButtonTarget & {
+  icon: ButtonIcon;
   text: string;
   label: string;
   color: Hex;
@@ -230,11 +243,12 @@ export function PillButton({
   fontSize?: number;
   /** Ocupa el espacio que sobra en la fila (botones lado a lado). */
   grow?: boolean;
+  /** Color del texto y del ícono (en botones claros). */
+  textColor?: Hex;
 }) {
   return (
     <FlexWidget
-      clickAction="OPEN_URI"
-      clickActionData={{ uri }}
+      {...clickProps(target as ButtonTarget)}
       accessibilityLabel={label}
       style={{
         ...(grow ? { flex: 1 } : {}),
@@ -247,8 +261,8 @@ export function PillButton({
         alignItems: 'center',
       }}
     >
-      <Icon name={icon} color={W.white} size={Math.round(fontSize * 1.15)} strokeWidth={2.4} />
-      <Txt text={text} style={{ marginLeft: 6, fontSize, fontWeight: '700', color: W.white }} />
+      <Icon name={icon} color={textColor} size={Math.round(fontSize * 1.15)} strokeWidth={2.4} />
+      <Txt text={text} style={{ marginLeft: 6, fontSize, fontWeight: '700', color: textColor }} />
     </FlexWidget>
   );
 }

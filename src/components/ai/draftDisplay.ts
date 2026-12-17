@@ -17,7 +17,7 @@ import {
   PenLine,
   Repeat,
   RefreshCw,
-  Send,
+  Share2,
   ShoppingBag,
   Trash,
   TrendingUp,
@@ -64,7 +64,7 @@ export const TYPE_STYLES: Record<AiDraftType, { Icon: IconComponent; box: string
   entityDelete: { Icon: Trash, box: 'bg-red-100', color: colors.red600 },
   balanceSnapshot: { Icon: RefreshCw, box: 'bg-green-100', color: colors.green700 },
   commitmentPaid: { Icon: CheckCircle2, box: 'bg-green-100', color: colors.green700 },
-  transferInfo: { Icon: Send, box: 'bg-teal-100', color: colors.teal700 },
+  transferInfo: { Icon: Share2, box: 'bg-teal-100', color: colors.teal700 },
 };
 
 /** "Smart Fit, Netflix (se crean al confirmar)": las suscripciones marcadas de un documento. */

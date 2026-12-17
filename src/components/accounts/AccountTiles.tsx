@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { ChevronRight, FileText, Plus, RefreshCw, Send, Wallet } from 'lucide-react-native';
+import { ChevronRight, FileText, Plus, RefreshCw, Share2, Wallet } from 'lucide-react-native';
 import type { Account } from '../../types/finance';
 import { formatCLP } from '../../lib/currency';
 import { NEUTRAL_CARD_COLOR } from '../../lib/assets';
@@ -282,7 +282,7 @@ export function MoneyAccountTile({ account, onOpen, onUpdateBalance, onTransferI
           {transfers && (
             <TileButton
               className="flex-1"
-              icon={(c) => <Send size={16} color={c} />}
+              icon={(c) => <Share2 size={16} color={c} />}
               label="Compartir datos"
               onPress={onTransferInfo}
             />
