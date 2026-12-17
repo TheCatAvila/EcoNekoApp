@@ -60,28 +60,22 @@ export const TRANSFER_KIND_LABELS: Record<TransferAccountKind, string> = {
 };
 
 /**
- * Texto para copiar o compartir: una etiqueta por línea y su valor debajo (igual que la web y la API).
- *   Titular
+ * Texto para copiar o compartir: solo los datos, uno por línea, en el orden en que se suelen pedir
+ * (sin etiquetas, así se pega limpio en la app del banco o en WhatsApp):
  *   Diego Ávila
- *   RUT
  *   19.916.157-1
- *   …
- * Se arma aquí para no depender de la versión del servidor.
+ *   Cuenta corriente
+ *   0 000 37 67907 0
+ *   Banco Santander
+ *   correo@ejemplo.cl
+ * Se arma aquí para no depender de la versión del servidor (la API arma el mismo texto).
  */
 export function buildShareText(
   info: Pick<TransferInfo, 'holderName' | 'holderRut' | 'bankName' | 'accountKindLabel' | 'accountNumber' | 'email'>,
 ) {
-  const rows: [string, string | null | undefined][] = [
-    ['Titular', info.holderName],
-    ['RUT', info.holderRut],
-    ['Banco', info.bankName],
-    ['Tipo', info.accountKindLabel],
-    ['N° de cuenta', info.accountNumber],
-    ['Correo', info.email],
-  ];
-  return rows
-    .filter(([, value]) => !!value && !!value.trim())
-    .map(([label, value]) => `${label}\n${value!.trim()}`)
+  return [info.holderName, info.holderRut, info.accountKindLabel, info.accountNumber, info.bankName, info.email]
+    .map((value) => value?.trim())
+    .filter(Boolean)
     .join('\n');
 }
 

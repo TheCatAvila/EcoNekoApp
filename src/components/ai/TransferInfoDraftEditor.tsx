@@ -39,7 +39,7 @@ export default function TransferInfoDraftEditor({ draft, onClose, onSubmit }: Pr
   const handleSubmit = async () => {
     if (!form.holderName.trim()) return setError('Escribe el nombre del titular.');
     if (rutProblem) return setError(rutProblem);
-    if (form.accountNumber.length < 4) return setError('Escribe el número de cuenta.');
+    if ((form.accountNumber.match(/\d/g) ?? []).length < 4) return setError('Escribe el número de cuenta.');
 
     setSaving(true);
     setError(null);
@@ -50,7 +50,7 @@ export default function TransferInfoDraftEditor({ draft, onClose, onSubmit }: Pr
         holderRut: form.holderRut,
         bankName: form.bankName.trim() || null,
         accountKind: form.accountKind,
-        accountNumber: form.accountNumber,
+        accountNumber: form.accountNumber.replace(/\s+/g, ' ').trim(),
         email: form.email.trim() || null,
         isDefault: form.isDefault,
       });
@@ -96,7 +96,7 @@ export default function TransferInfoDraftEditor({ draft, onClose, onSubmit }: Pr
           <Input
             keyboardType="number-pad"
             value={form.accountNumber}
-            onChangeText={(v) => setForm({ ...form, accountNumber: v.replace(/[^0-9-]/g, '') })}
+            onChangeText={(v) => setForm({ ...form, accountNumber: v.replace(/[^0-9 -]/g, '') })}
           />
         </Field>
         <Field label="Correo (opcional)">

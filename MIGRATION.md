@@ -11,7 +11,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-12-05 | `b07bb2b` — MVP | **Fase 2b:** Egresos rediseñados (por categoría, movimientos por día, cuotas y suscripciones, editar/eliminar movimientos, detectar suscripciones), Ingresos al día (cambios de monto programados, editar ingresos), Inicio con gráficos |
 | 2026-12-04 | `b07bb2b` (Update: cuadrador y suscripciones) — MVP | **Fase 2a:** capa compartida al día (servicios, tipos, lib, hooks), NekoAI con conversaciones del servidor e historial, documentos adjuntos, borradores con todos sus editores y "Confirmar todo", bandeja con documentos que esperan respuesta, créditos de NekoAI (barra y límites en la llamada), consentimiento en el registro |
 | 2026-12-10 | `9d142ac` (Update: liquidez extendida) + notas de voz (aún sin commit en el repo web al momento de migrar) | **Fase 3:** EcoNeko v2 (el saldo del banco manda: guía de gasto, "Actualizar saldo", "Ya pagué", compromisos, cierre de período y revisión semanal, ahorro, ingresos principal/variable) y notas de voz en el chat |
-| 2026-12-17 | Rediseño de Cuentas + datos de transferencia por NekoAI (aún sin commit en el repo web al momento de migrar) | Cuentas con la tarjeta real o el logo del banco, hoja de detalle, editar tarjetas con su diseño, estados de cuenta "a mano", borrador de datos de transferencia y nuevo formato para copiarlos |
+| 2026-12-17 | Rediseño de Cuentas + datos de transferencia por NekoAI (aún sin commit en el repo web al momento de migrar) | Cuentas con la tarjeta real o el logo del banco, hoja de detalle, editar tarjetas con su diseño, estados de cuenta "a mano", borrador de datos de transferencia y copia solo con los datos |
 
 ## Equivalencias principales
 
@@ -322,7 +322,7 @@ los bancos, `PATCH /Cards/{id}`, `/transfer-info`, borrador `transferInfo` y la 
 | **Agregar o editar tarjeta** con vista previa en vivo y selector de diseño (automático o del catálogo). Antes solo se podía crear | `components/accounts/CardFormModal`, `services/accountsService.ts` (`getCardProducts`, `createCard`, `updateCard`) |
 | Logos e imágenes: rutas relativas de la API resueltas contra `EXPO_PUBLIC_ASSETS_BASE_URL` (por defecto `https://econeko.cl`, que sirve `public/` del web). Los `.svg` van con `SvgUri`. Si no cargan: iniciales sobre el color del banco o el diseño generado | `lib/assets.ts` |
 | Estados de cuenta: "Subir PDF" o "Ingresar a mano" (el editor en blanco) | `components/statements/StatementsModal` |
-| Datos de transferencia con etiqueta arriba y dato abajo; "Copiar todo" y "Compartir" en ese mismo formato (se arma en la app) | `components/transfer/TransferInfoDetails`, `services/transferInfoService.ts` (`buildShareText`) |
+| Datos de transferencia con etiqueta arriba y dato abajo; "Copiar todo" y "Compartir" entregan solo los datos, uno por línea (titular, RUT, tipo, número, banco, correo), armados en la app | `components/transfer/TransferInfoDetails`, `services/transferInfoService.ts` (`buildShareText`) |
 | Borrador **"Datos de transferencia"** (NekoAI los guarda desde el chat, notas de voz o la llamada) con su editor | `services/aiDraftsService.ts`, `components/ai/draftDisplay.ts`, `DraftCard`, `TransferInfoDraftEditor` |
 
 Se quitaron `components/cards/AccountCard.tsx` y `AddCardModal.tsx` (los reemplazan los tiles y `CardFormModal`).
