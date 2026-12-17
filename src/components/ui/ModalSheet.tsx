@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { colors } from './theme';
 
@@ -12,11 +12,18 @@ interface ModalSheetProps {
 /** Reemplazo del <div className="fixed inset-0 ..."> de los modales web. */
 export function ModalSheet({ open, onClose, children }: ModalSheetProps) {
   return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+    // Pantalla completa (detrás de las barras del sistema): así la posición del teclado y la del modal se miden
+    // igual y KeyboardAvoidingView sube la tarjeta lo justo
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      {/* 'padding' también en Android: con edge-to-edge el teclado ya no achica la ventana (ver Screen.tsx) */}
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
         <View className="flex-1 items-center justify-center bg-neutral-900/40 p-4">
           {/* Tocar el fondo cierra el modal */}
           <Pressable className="absolute inset-0" onPress={onClose} accessibilityLabel="Cerrar" />

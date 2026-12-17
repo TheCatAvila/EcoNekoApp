@@ -355,6 +355,21 @@ Solo JavaScript (`expo-clipboard`, `expo-secure-store` y `react-native-android-w
 - Copiar desde el widget usa el portapapeles por detrás: en Android 13+ el sistema muestra su propio aviso de "copiado".
 - Sin probar en un teléfono: el chequeo de tipos no suma errores nuevos.
 
+## Arreglo: el teclado tapaba los campos en Android (2026-12-17, solo app)
+
+Solo JavaScript: **no hace falta un build nuevo de EAS**.
+
+Con edge-to-edge (obligatorio en Android desde Expo SDK 54) la ventana ya no se achica al abrir el teclado, y
+`KeyboardAvoidingView` solo actuaba en iOS (`behavior` undefined en Android): el teclado tapaba la contraseña, el chat
+de NekoAI y los campos de los modales.
+
+| Pieza | Archivos |
+|---|---|
+| `behavior="padding"` también en Android. Cubre todas las pantallas (login, registro, chat, Ingresos…) | `components/ui/Screen.tsx` |
+| Lo mismo en todos los modales con formulario, y el modal a pantalla completa (`statusBarTranslucent`, `navigationBarTranslucent`) para que el teclado y el modal se midan igual | `components/ui/ModalSheet.tsx` |
+
+Si en algún teléfono la ventana sí se achica, `KeyboardAvoidingView` calcula 0 y no suma espacio de más.
+
 ## Pendiente
 
 - Ninguna pantalla de la web queda sin migrar. Quedan fuera a propósito: la landing (sus textos nuevos no aplican a la app), las páginas legales
