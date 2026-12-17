@@ -17,6 +17,7 @@ import {
   PenLine,
   Repeat,
   RefreshCw,
+  Send,
   ShoppingBag,
   Trash,
   TrendingUp,
@@ -36,6 +37,7 @@ import {
   type AiDraft,
   type AiDraftType,
 } from '../../services/aiDraftsService';
+import { TRANSFER_KIND_LABELS } from '../../services/transferInfoService';
 
 type IconComponent = (props: { size?: number; color?: string }) => any;
 
@@ -62,6 +64,7 @@ export const TYPE_STYLES: Record<AiDraftType, { Icon: IconComponent; box: string
   entityDelete: { Icon: Trash, box: 'bg-red-100', color: colors.red600 },
   balanceSnapshot: { Icon: RefreshCw, box: 'bg-green-100', color: colors.green700 },
   commitmentPaid: { Icon: CheckCircle2, box: 'bg-green-100', color: colors.green700 },
+  transferInfo: { Icon: Send, box: 'bg-teal-100', color: colors.teal700 },
 };
 
 /** "Smart Fit, Netflix (se crean al confirmar)": las suscripciones marcadas de un documento. */
@@ -300,6 +303,20 @@ export function detailRows(draft: AiDraft): { label: string; value: string }[] {
         ...(p.isCardCharged ? [{ label: 'Nota', value: 'Se cobra en tu tarjeta: solo confirma que el cargo apareció' }] : []),
       ];
     }
+    case 'transferInfo': {
+      const p = draft.payload;
+      return [
+        { label: 'Cuenta', value: p.accountName },
+        { label: 'Titular', value: p.holderName },
+        { label: 'RUT', value: p.holderRut },
+        ...(p.bankName ? [{ label: 'Banco', value: p.bankName }] : []),
+        { label: 'Tipo', value: TRANSFER_KIND_LABELS[p.accountKind] ?? p.accountKind },
+        { label: 'N° de cuenta', value: p.accountNumber },
+        ...(p.email ? [{ label: 'Correo', value: p.email }] : []),
+        ...(p.isDefault ? [{ label: 'Principal', value: 'Sí, son tus datos principales' }] : []),
+        ...(p.replacesExisting ? [{ label: 'Nota', value: 'Reemplaza los datos que esta cuenta tenía guardados' }] : []),
+      ];
+    }
     case 'balanceSnapshot': {
       const p = draft.payload;
       const label = p.accountKind === 'credit' ? 'Cupo usado' : 'Saldo';
@@ -409,6 +426,8 @@ export function headline(draft: AiDraft): string {
       return formatCLP(draft.payload.balance);
     case 'commitmentPaid':
       return formatCLP(draft.payload.amount);
+    case 'transferInfo':
+      return draft.payload.bankName || draft.payload.accountName;
     case 'chequeStatus':
       return `N° ${draft.payload.number} · ${formatCLP(draft.payload.amount)}`;
     case 'recurringIncome':

@@ -11,6 +11,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-12-05 | `b07bb2b` — MVP | **Fase 2b:** Egresos rediseñados (por categoría, movimientos por día, cuotas y suscripciones, editar/eliminar movimientos, detectar suscripciones), Ingresos al día (cambios de monto programados, editar ingresos), Inicio con gráficos |
 | 2026-12-04 | `b07bb2b` (Update: cuadrador y suscripciones) — MVP | **Fase 2a:** capa compartida al día (servicios, tipos, lib, hooks), NekoAI con conversaciones del servidor e historial, documentos adjuntos, borradores con todos sus editores y "Confirmar todo", bandeja con documentos que esperan respuesta, créditos de NekoAI (barra y límites en la llamada), consentimiento en el registro |
 | 2026-12-10 | `9d142ac` (Update: liquidez extendida) + notas de voz (aún sin commit en el repo web al momento de migrar) | **Fase 3:** EcoNeko v2 (el saldo del banco manda: guía de gasto, "Actualizar saldo", "Ya pagué", compromisos, cierre de período y revisión semanal, ahorro, ingresos principal/variable) y notas de voz en el chat |
+| 2026-12-17 | Rediseño de Cuentas + datos de transferencia por NekoAI (aún sin commit en el repo web al momento de migrar) | Cuentas con la tarjeta real o el logo del banco, hoja de detalle, editar tarjetas con su diseño, estados de cuenta "a mano", borrador de datos de transferencia y nuevo formato para copiarlos |
 
 ## Equivalencias principales
 
@@ -305,6 +306,33 @@ actualización; para verlos al tiro, quitarlos y ponerlos de nuevo.
   sin sesión y error.
 - NekoAI: 2×1 (solo botones), 3×1 (avatar + texto), 4×1 (Neko + texto), 2×2, 3×2 y 4×2.
 - Nota de voz: 1×1 (incluso 56 dp), 2×1 y 2×2.
+
+## Rediseño de Cuentas y datos de transferencia por NekoAI (2026-12-17)
+
+Solo JavaScript (`react-native-svg` y `expo-linear-gradient` ya venían): **no hace falta un build nuevo de EAS**.
+La API tiene que tener los cambios de `CAMBIOS_CUENTAS_Y_TRANSFERENCIAS.md` (catálogo de tarjetas, color y logo de
+los bancos, `PATCH /Cards/{id}`, `/transfer-info`, borrador `transferInfo` y la herramienta
+`mis_datos_de_transferencia`) con su migración.
+
+| Pieza | Archivos |
+|---|---|
+| **Tarjetas de crédito**: el plástico es el protagonista (imagen del catálogo o diseño con el color y logo del banco), disponible con barra de uso, "A pagar" con vencimiento, "Ya pagué" y "Estados de cuenta". Las adicionales asoman detrás. Las líneas de crédito llevan el logo del banco | `components/accounts/AccountTiles` (`CreditAccountTile`), `CardArt`, `BankLogo` |
+| **Cuentas** (corriente, vista, prepago, efectivo, ahorro): logo y franja con el color del banco, saldo grande, tarjetas como miniaturas con "+", "Compartir datos" y "Actualizar saldo" | `components/accounts/AccountTiles` (`MoneyAccountTile`) |
+| **Hoja de detalle** al tocar una cuenta: cupo, a pagar, acciones explicadas en filas, tarjetas (editar diseño / eliminar) y "Eliminar cuenta" al final. Los modales de cada acción se abren encima | `components/accounts/AccountDrawer` |
+| **Agregar o editar tarjeta** con vista previa en vivo y selector de diseño (automático o del catálogo). Antes solo se podía crear | `components/accounts/CardFormModal`, `services/accountsService.ts` (`getCardProducts`, `createCard`, `updateCard`) |
+| Logos e imágenes: rutas relativas de la API resueltas contra `EXPO_PUBLIC_ASSETS_BASE_URL` (por defecto `https://econeko.cl`, que sirve `public/` del web). Los `.svg` van con `SvgUri`. Si no cargan: iniciales sobre el color del banco o el diseño generado | `lib/assets.ts` |
+| Estados de cuenta: "Subir PDF" o "Ingresar a mano" (el editor en blanco) | `components/statements/StatementsModal` |
+| Datos de transferencia con etiqueta arriba y dato abajo; "Copiar todo" y "Compartir" en ese mismo formato (se arma en la app) | `components/transfer/TransferInfoDetails`, `services/transferInfoService.ts` (`buildShareText`) |
+| Borrador **"Datos de transferencia"** (NekoAI los guarda desde el chat, notas de voz o la llamada) con su editor | `services/aiDraftsService.ts`, `components/ai/draftDisplay.ts`, `DraftCard`, `TransferInfoDraftEditor` |
+
+Se quitaron `components/cards/AccountCard.tsx` y `AddCardModal.tsx` (los reemplazan los tiles y `CardFormModal`).
+`Account` y `CardItem` (`types/finance.ts`) suman `bankLogoUrl`, `bankColor`, `cardProductId`, `productName` e `imageUrl`.
+
+### A revisar en el teléfono
+- No se pudo abrir en un dispositivo aquí: el chequeo de tipos pasa sin errores nuevos (quedan los 6 que ya había en
+  `VoiceCallScreen`, `NekoConversation`, `ConfirmAllDrafts` y `app/_layout`).
+- La hoja de detalle queda abierta mientras se usa una acción (Ya pagué, Estados de cuenta…): en Android el modal
+  de la acción aparece encima. Si en algún teléfono quedara detrás, la salida simple es cerrar la hoja antes de abrirlo.
 
 ## Pendiente
 

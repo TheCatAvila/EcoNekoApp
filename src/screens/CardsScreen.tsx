@@ -30,9 +30,10 @@ import NekoPageTip from '../components/neko/NekoPageTip';
 import LoanCard from '../components/loans/LoanCard';
 import AddLoanModal from '../components/loans/AddLoanModal';
 import PayLoanModal from '../components/loans/PayLoanModal';
-import AccountCard from '../components/cards/AccountCard';
 import AddAccountModal from '../components/cards/AddAccountModal';
-import AddCardModal from '../components/cards/AddCardModal';
+import AccountDrawer from '../components/accounts/AccountDrawer';
+import CardFormModal from '../components/accounts/CardFormModal';
+import { CreditAccountTile, MoneyAccountTile } from '../components/accounts/AccountTiles';
 import EditAccountModal from '../components/cards/EditAccountModal';
 import PayCardModal from '../components/guide/PayCardModal';
 import TransferInfoModal from '../components/transfer/TransferInfoModal';
@@ -51,10 +52,6 @@ import { LoadingView, confirm } from '../components/ui/feedback';
 import { colors } from '../components/ui/theme';
 
 type FilterTab = 'all' | AccountGroupKey;
-
-/** Cuentas que pueden recibir transferencias (las que tienen datos de transferencia). */
-const canReceiveTransfers = (account: Account) =>
-  account.typeName === 'Checking' || account.typeName === 'Prepaid' || account.typeName === 'Savings';
 
 // Qué se está por eliminar (abre el modal de confirmación)
 type DeleteTarget = { kind: 'account'; account: Account } | { kind: 'card'; card: CardItem; account: Account };
@@ -124,13 +121,17 @@ export default function CardsScreen() {
 
   // Modales
   const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
-  const [addCardModal, setAddCardModal] = useState<{ open: boolean; accountId?: number }>({ open: false });
+  // Agregar tarjeta (con cuenta fija o a elegir) o editar una existente
+  const [cardForm, setCardForm] = useState<{ accountId?: number | null; card?: CardItem | null } | null>(null);
+  // Hoja con el detalle de una cuenta (se toma de la lista para que se refresque sola)
+  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [payingAccount, setPayingAccount] = useState<Account | null>(null);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   // Datos de transferencia: null = cerrado, 0 = todas las cuentas, id = una cuenta
   const [transferAccountId, setTransferAccountId] = useState<number | null>(null);
 
   const accountsWithCards = accounts.filter(canHaveCards);
+  const selectedAccount = accounts.find((a) => a.id === selectedAccountId) ?? null;
   const liquidAccounts = accounts.filter(isLiquidAccount);
 
   // Cuentas agrupadas por tipo, en el orden de ACCOUNT_GROUPS (solo grupos con cuentas)
@@ -138,7 +139,12 @@ export default function CardsScreen() {
     ...group,
     accounts: accounts
       .filter((a) => getAccountGroupKey(a) === group.key)
-      .sort((a, b) => a.name.localeCompare(b.name, 'es')),
+      // Tarjetas antes que líneas de crédito; después por nombre
+      .sort(
+        (a, b) =>
+          Number(a.typeName === 'CreditLine') - Number(b.typeName === 'CreditLine') ||
+          a.name.localeCompare(b.name, 'es'),
+      ),
   }))
     // Los créditos de /Loans también cuentan para el grupo "Créditos"
     .map((group) => ({ ...group, count: group.accounts.length + (group.key === 'loan' ? loans.length : 0) }))
@@ -368,12 +374,27 @@ export default function CardsScreen() {
         onClose={() => setTransferAccountId(null)}
       />
 
-      <AddCardModal
-        open={addCardModal.open}
-        initialAccountId={addCardModal.accountId}
-        accountsWithCards={accountsWithCards}
-        onClose={() => setAddCardModal({ open: false })}
-        onSaved={afterSave(() => setAddCardModal({ open: false }))}
+      <AccountDrawer
+        account={selectedAccount}
+        onClose={() => setSelectedAccountId(null)}
+        onPay={setPayingAccount}
+        onStatements={setStatementsAccount}
+        onUpdateBalance={setUpdatingAccount}
+        onTransferInfo={(account) => setTransferAccountId(account.id)}
+        onEdit={setEditingAccount}
+        onDelete={(account) => askDelete({ kind: 'account', account })}
+        onAddCard={(account) => setCardForm({ accountId: account.id })}
+        onEditCard={(card) => setCardForm({ card })}
+        onDeleteCard={(card, account) => askDelete({ kind: 'card', card, account })}
+      />
+
+      <CardFormModal
+        open={cardForm !== null}
+        accounts={accountsWithCards}
+        accountId={cardForm?.accountId ?? null}
+        card={cardForm?.card ?? null}
+        onClose={() => setCardForm(null)}
+        onSaved={afterSave(() => setCardForm(null))}
       />
 
       <AddLoanModal
@@ -402,7 +423,7 @@ export default function CardsScreen() {
             />
             <ActionButton
               variant="light"
-              onPress={() => setAddCardModal({ open: true })}
+              onPress={() => setCardForm({})}
               disabled={accountsWithCards.length === 0}
               icon={<CreditCard size={16} color={colors.neutral700} />}
               label="Nueva tarjeta"
@@ -417,7 +438,7 @@ export default function CardsScreen() {
               variant="light"
               onPress={() => setTransferAccountId(0)}
               icon={<Send size={16} color={colors.neutral700} />}
-              label="Mis datos de transferencia"
+              label="Datos para transferir"
             />
           </>
         }
@@ -550,22 +571,26 @@ export default function CardsScreen() {
                         onDelete={handleDeleteLoan}
                       />
                     ))}
-                  {group.accounts.map((account) => (
-                    <AccountCard
-                      key={account.id}
-                      account={account}
-                      onEdit={() => setEditingAccount(account)}
-                      onAddCard={() => setAddCardModal({ open: true, accountId: account.id })}
-                      onPay={() => setPayingAccount(account)}
-                      onStatements={() => setStatementsAccount(account)}
-                      onUpdate={() => setUpdatingAccount(account)}
-                      onDelete={() => askDelete({ kind: 'account', account })}
-                      onDeleteCard={(card) => askDelete({ kind: 'card', card, account })}
-                      onTransferInfo={
-                        canReceiveTransfers(account) ? () => setTransferAccountId(account.id) : undefined
-                      }
-                    />
-                  ))}
+                  {group.accounts.map((account) =>
+                    account.isCreditAccount ? (
+                      <CreditAccountTile
+                        key={account.id}
+                        account={account}
+                        onOpen={() => setSelectedAccountId(account.id)}
+                        onPay={() => setPayingAccount(account)}
+                        onStatements={() => setStatementsAccount(account)}
+                      />
+                    ) : (
+                      <MoneyAccountTile
+                        key={account.id}
+                        account={account}
+                        onOpen={() => setSelectedAccountId(account.id)}
+                        onUpdateBalance={() => setUpdatingAccount(account)}
+                        onTransferInfo={() => setTransferAccountId(account.id)}
+                        onAddCard={() => setCardForm({ accountId: account.id })}
+                      />
+                    ),
+                  )}
                 </View>
               </View>
             );

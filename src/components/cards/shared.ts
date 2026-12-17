@@ -3,6 +3,8 @@ import type { Account } from '../../types/finance';
 export interface Bank {
   id: number;
   name: string;
+  logoUrl?: string | null;
+  brandColor?: string | null;
 }
 
 // Los tipos de estados de cuenta viven en services/statementsService.ts

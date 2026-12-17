@@ -1,5 +1,6 @@
 import { request } from '../lib/apiClient';
 import type { DetectedSubscription } from './subscriptionDetectionService';
+import type { TransferAccountKind } from './transferInfoService';
 import { emitAppEvent, onAppEvent } from '../lib/events';
 
 /*
@@ -31,7 +32,8 @@ export type AiDraftType =
   | 'recurringIncomeChange'
   | 'entityDelete'
   | 'balanceSnapshot'
-  | 'commitmentPaid';
+  | 'commitmentPaid'
+  | 'transferInfo';
 export type AiDraftStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface ExpenseDraftPayload {
@@ -446,7 +448,8 @@ export type AiDraft =
   | (DraftBase & { type: 'recurringIncomeChange'; payload: RecurringIncomeChangeDraftPayload })
   | (DraftBase & { type: 'entityDelete'; payload: EntityDeleteDraftPayload })
   | (DraftBase & { type: 'balanceSnapshot'; payload: BalanceSnapshotDraftPayload })
-  | (DraftBase & { type: 'commitmentPaid'; payload: CommitmentPaidDraftPayload });
+  | (DraftBase & { type: 'commitmentPaid'; payload: CommitmentPaidDraftPayload })
+  | (DraftBase & { type: 'transferInfo'; payload: TransferInfoDraftPayload });
 
 /** v2: foto del saldo o cupo leída de una captura de la app del banco. */
 export interface BalanceSnapshotDraftPayload {
@@ -463,6 +466,21 @@ export interface BalanceSnapshotDraftPayload {
   sourceFileName?: string | null;
   /** v2 (etapa 6): el usuario se lo dijo a NekoAI (no viene de una captura). */
   fromChat?: boolean;
+}
+
+/** Datos de transferencia que el usuario le dio a NekoAI (al confirmar se guardan en su cuenta). */
+export interface TransferInfoDraftPayload {
+  accountId: number;
+  accountName: string;
+  holderName: string;
+  holderRut: string;
+  bankName?: string | null;
+  accountKind: TransferAccountKind;
+  accountNumber: string;
+  email?: string | null;
+  isDefault: boolean;
+  /** La cuenta ya tenía datos: se reemplazan al confirmar. */
+  replacesExisting?: boolean;
 }
 
 /** v2 (etapa 6): "Ya lo pagué" por chat o voz (lo mismo que el botón de Compromisos). */

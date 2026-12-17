@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Check, Copy, Pencil, Share2, Star, Trash2 } from 'lucide-react-native';
-import { copyText, shareText, type TransferInfo } from '../../services/transferInfoService';
+import { buildShareText, copyText, shareText, type TransferInfo } from '../../services/transferInfoService';
 import { colors } from '../ui/theme';
 
 interface Props {
@@ -12,7 +12,10 @@ interface Props {
   deleting?: boolean;
 }
 
-/** Una cuenta con sus datos de transferencia: copiar cada dato, "Copiar todo" y "Compartir". */
+/**
+ * Una cuenta con sus datos de transferencia, en el mismo orden y forma que el texto que se copia
+ * (etiqueta arriba, dato abajo). Tocar un dato lo copia; además "Copiar todo" y "Compartir".
+ */
 export default function TransferInfoDetails({ info, onEdit, onDelete, deleting = false }: Props) {
   const [copied, setCopied] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -26,6 +29,8 @@ export default function TransferInfoDetails({ info, onEdit, onDelete, deleting =
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied((c) => (c === key ? null : c)), 1800);
   };
+
+  const fullText = buildShareText(info);
 
   const rows = [
     { key: 'name', label: 'Titular', value: info.holderName },
@@ -78,29 +83,34 @@ export default function TransferInfoDetails({ info, onEdit, onDelete, deleting =
         )}
       </View>
 
-      <View className="gap-1">
-        {rows.map((row) => (
+      <View className="overflow-hidden rounded-xl bg-neutral-50">
+        {rows.map((row, i) => (
           <Pressable
             key={row.key}
             onPress={() => copy(row.key, row.value)}
             accessibilityRole="button"
             accessibilityLabel={`Copiar ${row.label}: ${row.value}`}
-            className="flex-row items-center justify-between gap-3 rounded-lg py-1.5 active:bg-neutral-50"
+            className={`flex-row items-center justify-between gap-3 px-3 py-2 active:bg-neutral-100 ${
+              i > 0 ? 'border-t border-neutral-100' : ''
+            }`}
           >
-            <Text className="text-sm text-neutral-500">{row.label}</Text>
-            <View className="flex-1 flex-row items-center justify-end gap-1.5">
-              <Text numberOfLines={1} className="shrink text-right text-sm font-semibold text-neutral-900">
+            <View className="flex-1">
+              <Text className="text-[11px] font-bold uppercase tracking-wide text-neutral-400">{row.label}</Text>
+              <Text
+                selectable
+                className={`text-sm font-bold text-neutral-900 ${row.key === 'number' || row.key === 'rut' ? 'tracking-wide' : ''}`}
+              >
                 {row.value}
               </Text>
-              {copied === row.key ? <Check size={14} color={colors.green600} /> : <Copy size={14} color={colors.neutral300} />}
             </View>
+            {copied === row.key ? <Check size={16} color={colors.green600} /> : <Copy size={16} color={colors.neutral400} />}
           </Pressable>
         ))}
       </View>
 
       <View className="mt-4 flex-row gap-2">
         <Pressable
-          onPress={() => copy('all', info.shareText)}
+          onPress={() => copy('all', fullText)}
           accessibilityRole="button"
           className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 py-3 active:bg-neutral-800"
         >
@@ -108,7 +118,7 @@ export default function TransferInfoDetails({ info, onEdit, onDelete, deleting =
           <Text className="text-sm font-bold text-white">{copied === 'all' ? '¡Copiado!' : 'Copiar todo'}</Text>
         </Pressable>
         <Pressable
-          onPress={() => shareText(`Datos de transferencia · ${info.holderName}`, info.shareText)}
+          onPress={() => shareText(`Datos de transferencia · ${info.holderName}`, fullText)}
           accessibilityRole="button"
           className="flex-row items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 active:bg-neutral-50"
         >

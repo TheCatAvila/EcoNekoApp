@@ -38,6 +38,7 @@ export const colors = {
   pink700: '#be185d',
   orange700: '#c2410c',
   indigo700: '#4338ca',
+  teal700: '#0f766e',
   // Paleta de Neko (igual que tailwind.config.js → neko.*)
   nekoInk: '#1F2430',
   nekoSlate: '#3B4456',

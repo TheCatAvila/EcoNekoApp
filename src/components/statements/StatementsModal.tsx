@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { AlertTriangle, CheckCircle2, ChevronRight, FileText, FileWarning, Trash2, UploadCloud, X } from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, ChevronRight, FileText, FileWarning, PencilLine, Trash2, UploadCloud, X } from 'lucide-react-native';
 import { ApiError, getErrorMessage } from '../../lib/apiClient';
 import { formatCLP } from '../../lib/currency';
-import { formatShortDate } from '../../lib/dates';
+import { formatShortDate, todayISO } from '../../lib/dates';
 import {
   analyzeStatement,
   confirmStatement,
@@ -149,6 +149,29 @@ export default function StatementsModal({ account, onClose, onChanged }: Props) 
     load();
   };
 
+  // Ingresar a mano: el mismo editor que al subir el PDF, pero en blanco
+  const openManual = () => {
+    setNotice(null);
+    const now = new Date();
+    setEditor({
+      mode: 'new',
+      draft: {
+        accountId: account.id,
+        cardId: null,
+        detectedMonth: now.getMonth() + 1,
+        detectedYear: now.getFullYear(),
+        emissionDate: todayISO(),
+        dueDate: '',
+        officialTotalBilled: 0,
+        transactionsSum: 0,
+        discrepancyAmount: 0,
+        requiresManualReview: false,
+        message: '',
+        transactions: [],
+      },
+    });
+  };
+
   const cardName = (cardId?: number | null) => {
     if (cardId == null) return null;
     const card = account.cards?.find((c) => c.id === cardId);
@@ -198,18 +221,34 @@ export default function StatementsModal({ account, onClose, onChanged }: Props) 
             </Text>
           </View>
         ) : (
-          <Pressable
-            onPress={handleUpload}
-            className="flex-row items-center gap-4 rounded-2xl border-2 border-dashed border-neutral-200 p-4 active:border-neutral-400 active:bg-neutral-50"
-          >
-            <View className="h-10 w-10 items-center justify-center rounded-xl bg-neutral-100">
-              <UploadCloud size={20} color={colors.neutral600} />
-            </View>
-            <View className="flex-1">
-              <Text className="text-sm font-bold text-neutral-900">Subir nuevo estado de cuenta</Text>
-              <Text className="text-xs text-neutral-500">PDF de tu banco · revisarás los datos antes de guardar</Text>
-            </View>
-          </Pressable>
+          <View className="gap-3">
+            <Pressable
+              onPress={handleUpload}
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 rounded-2xl bg-neutral-900 p-4 active:bg-neutral-800"
+            >
+              <View className="h-10 w-10 items-center justify-center rounded-xl bg-white/10">
+                <UploadCloud size={20} color={colors.yellow400} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-bold text-white">Subir PDF</Text>
+                <Text className="text-xs text-neutral-400">NekoAI lo lee y tú revisas antes de guardar</Text>
+              </View>
+            </Pressable>
+            <Pressable
+              onPress={openManual}
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 rounded-2xl border border-neutral-200 p-4 active:bg-neutral-50"
+            >
+              <View className="h-10 w-10 items-center justify-center rounded-xl bg-neutral-100">
+                <PencilLine size={20} color={colors.neutral600} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-bold text-neutral-900">Ingresar a mano</Text>
+                <Text className="text-xs text-neutral-500">Total, fechas y movimientos</Text>
+              </View>
+            </Pressable>
+          </View>
         )}
 
         {notice && (

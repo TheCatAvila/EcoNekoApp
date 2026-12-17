@@ -59,6 +59,32 @@ export const TRANSFER_KIND_LABELS: Record<TransferAccountKind, string> = {
   otra: 'Otra',
 };
 
+/**
+ * Texto para copiar o compartir: una etiqueta por línea y su valor debajo (igual que la web y la API).
+ *   Titular
+ *   Diego Ávila
+ *   RUT
+ *   19.916.157-1
+ *   …
+ * Se arma aquí para no depender de la versión del servidor.
+ */
+export function buildShareText(
+  info: Pick<TransferInfo, 'holderName' | 'holderRut' | 'bankName' | 'accountKindLabel' | 'accountNumber' | 'email'>,
+) {
+  const rows: [string, string | null | undefined][] = [
+    ['Titular', info.holderName],
+    ['RUT', info.holderRut],
+    ['Banco', info.bankName],
+    ['Tipo', info.accountKindLabel],
+    ['N° de cuenta', info.accountNumber],
+    ['Correo', info.email],
+  ];
+  return rows
+    .filter(([, value]) => !!value && !!value.trim())
+    .map(([label, value]) => `${label}\n${value!.trim()}`)
+    .join('\n');
+}
+
 export const getTransferInfo = () => request<TransferInfoOverview>('/transfer-info', { auth: true });
 
 export const saveTransferInfo = (accountId: number, body: SaveTransferInfo) =>

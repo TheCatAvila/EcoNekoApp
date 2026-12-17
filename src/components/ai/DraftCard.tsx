@@ -22,6 +22,7 @@ import ChangeDocumentAccountModal from './ChangeDocumentAccountModal';
 import CommitmentDraftEditor from './CommitmentDraftEditor';
 import ChequesDraftEditor from './ChequesDraftEditor';
 import IncomeDraftEditor from './IncomeDraftEditor';
+import TransferInfoDraftEditor from './TransferInfoDraftEditor';
 
 interface Props {
   draft: AiDraft;
@@ -211,6 +212,8 @@ export default function DraftCard({ draft, onChange, onReplace }: Props) {
           <IncomeDraftEditor draft={draft} onClose={() => setEditing(false)} onSubmit={(payload) => run('confirm', payload)} />
         ) : isCommitmentDraft(draft) ? (
           <CommitmentDraftEditor draft={draft} onClose={() => setEditing(false)} onSubmit={(payload) => run('confirm', payload)} />
+        ) : draft.type === 'transferInfo' ? (
+          <TransferInfoDraftEditor draft={draft} onClose={() => setEditing(false)} onSubmit={(payload) => run('confirm', payload)} />
         ) : isChangeDraft(draft) ? null : (
           <DraftEditorModal draft={draft} onClose={() => setEditing(false)} onSubmit={(payload) => run('confirm', payload)} />
         ))}

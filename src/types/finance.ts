@@ -38,6 +38,11 @@ export interface CardItem {
   brandCode: number;
   brandName: string; // Unknown | Visa | Mastercard | Amex
   lastFourDigits?: string | null;
+  /** Diseño del catálogo (null = diseño generado con el color del banco). */
+  cardProductId?: number | null;
+  productName?: string | null;
+  /** Imagen real del plástico (ruta relativa o URL). */
+  imageUrl?: string | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -46,6 +51,9 @@ export interface Account {
   id: number;
   bankId?: number | null;
   bankName?: string | null;
+  /** Logo del banco (ruta relativa o URL) y color de su marca. */
+  bankLogoUrl?: string | null;
+  bankColor?: string | null;
   name: string;
   typeCode: number;
   typeName: string; // Checking | Prepaid | Cash | CreditCard | CreditLine | Loan | Savings
