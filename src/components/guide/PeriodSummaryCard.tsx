@@ -6,6 +6,7 @@ import { formatCLP } from '../../lib/currency';
 import { getCategoryStyle } from '../../lib/expenseCategories';
 import { formatGuideDate, getPeriodSummary, type PeriodSummary } from '../../services/guideService';
 import { SegmentedTabs } from '../ui/form';
+import { Gradient } from '../ui/Gradient';
 import { colors } from '../ui/theme';
 
 interface Props {
@@ -55,7 +56,20 @@ export default function PeriodSummaryCard({ refreshKey = 0, initialPrevious = fa
   const maxBar = Math.max(...shown.map((c) => c.amount), restAmount, data?.unclassified ?? 0, 1);
 
   return (
-    <View className="rounded-3xl border border-neutral-100 bg-white p-5 shadow-sm" accessibilityLabel="Resumen del periodo">
+    <Gradient
+      colors={[colors.white, colors.white, colors.nekoLime]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{ borderRadius: 24, borderWidth: 1, borderColor: colors.nekoLine, padding: 20, overflow: 'hidden' }}
+      accessibilityLabel="Resumen del periodo"
+    >
+      {/* Franja con los colores de Neko: rojo del collar, la moneda y el verde de la plata (igual que la web) */}
+      <Gradient
+        colors={[colors.red500, colors.nekoCoin, colors.emerald500]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 4 }}
+      />
       <View className="mb-5 gap-3">
         <View>
           <Text className="text-base font-bold text-neutral-900">Ganaste, gastaste y en qué</Text>
@@ -90,12 +104,12 @@ export default function PeriodSummaryCard({ refreshKey = 0, initialPrevious = fa
         <View className={`gap-5 ${loading ? 'opacity-60' : ''}`}>
           {/* Los tres números */}
           <View className="flex-row gap-2">
-            <Stat icon={<TrendingUp size={14} color={colors.green700} />} box="bg-green-50" labelClass="text-green-700" label="Ganaste" value={data.earned} />
-            <Stat icon={<TrendingDown size={14} color={colors.red600} />} box="bg-red-50" labelClass="text-red-600" label="Gastaste" value={data.spent} />
+            <Stat icon={<TrendingUp size={14} color={colors.emerald700} />} box="border border-emerald-100 bg-emerald-50" labelClass="text-emerald-700" label="Ganaste" value={data.earned} />
+            <Stat icon={<TrendingDown size={14} color={colors.red600} />} box="border border-red-100 bg-red-50" labelClass="text-red-600" label="Gastaste" value={data.spent} />
             <Stat
-              icon={<Wallet size={14} color={data.saved >= 0 ? colors.sky700 : colors.orange700} />}
-              box={data.saved >= 0 ? 'bg-sky-50' : 'bg-orange-50'}
-              labelClass={data.saved >= 0 ? 'text-sky-700' : 'text-orange-700'}
+              icon={<Wallet size={14} color={data.saved >= 0 ? colors.amber700 : colors.orange700} />}
+              box={data.saved >= 0 ? 'border border-yellow-100 bg-yellow-50' : 'border border-orange-100 bg-orange-50'}
+              labelClass={data.saved >= 0 ? 'text-yellow-700' : 'text-orange-700'}
               label={data.saved >= 0 ? (data.isCurrent ? 'Vas arriba' : 'Te sobró') : 'Te faltó'}
               value={Math.abs(data.saved)}
             />
@@ -183,7 +197,7 @@ export default function PeriodSummaryCard({ refreshKey = 0, initialPrevious = fa
           </Text>
         </View>
       )}
-    </View>
+    </Gradient>
   );
 }
 

@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { router } from 'expo-router';
-import { ChevronRight, Crown, FileText, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { BellRing, CalendarCheck, ChevronRight, Crown, FileText, Flag, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import { getErrorMessage } from '../lib/apiClient';
 import { LEGAL_ROUTES } from '../lib/legal';
 import { deleteMyAccount } from '../services/usersService';
+import { getHabitHome, type HabitHome } from '../services/habitService';
+import { formatGuideDate } from '../services/guideService';
 import { openLegalDocument } from '../components/legal/ConsentCheckboxes';
 import ConfirmDeleteModal from '../components/ui/ConfirmDeleteModal';
 import { Gradient } from '../components/ui/Gradient';
@@ -21,12 +23,15 @@ function MenuRow({
   label,
   detail,
   onPress,
+  attention = false,
   last = false,
 }: {
   icon: ReactNode;
   label: string;
   detail?: string;
   onPress: () => void;
+  /** Punto ámbar: hay algo pendiente aquí (revisión o cierre). */
+  attention?: boolean;
   last?: boolean;
 }) {
   return (
@@ -38,16 +43,37 @@ function MenuRow({
       <View className="h-9 w-9 items-center justify-center rounded-xl bg-neutral-100">{icon}</View>
       <View className="flex-1">
         <Text className="text-sm font-bold text-neutral-900">{label}</Text>
-        {!!detail && <Text className="text-xs text-neutral-500">{detail}</Text>}
+        {!!detail && (
+          <Text className={`text-xs ${attention ? 'font-semibold text-amber-700' : 'text-neutral-500'}`}>{detail}</Text>
+        )}
       </View>
+      {attention && <View className="h-2 w-2 rounded-full bg-amber-500" />}
       <ChevronRight size={16} color={colors.neutral300} />
     </Pressable>
   );
 }
 
+/** Textos de la revisión y del cierre (igual que el menú "Rutina" de la web; salen del mismo /habit). */
+function routineHints(habit: HabitHome | null) {
+  const review = habit?.weeklyReview;
+  const close = habit?.periodClose;
+
+  let reviewHint = 'Cuentas al día y lo que viene';
+  if (review?.frequency === 'off') reviewHint = 'Cuando tú quieras';
+  else if (review?.isDue) reviewHint = review.notify === false ? 'Pendiente' : 'Toca ahora';
+  else if (review?.nextReviewOn) reviewHint = `Próxima: ${formatGuideDate(review.nextReviewOn)}`;
+
+  let closeHint = 'Repaso al terminar tu periodo';
+  if (close?.isPending) closeHint = `Pendiente · ${close.doneCount}/${close.totalCount} listos`;
+  else if (close?.nextCloseOn) closeHint = `Próximo: ${formatGuideDate(close.nextCloseOn)}`;
+
+  return { reviewHint, reviewDue: !!review?.isDue, closeHint, closePending: !!close?.isPending };
+}
+
 /**
- * "Mi cuenta" (en la web es un modal del menú superior): datos del usuario, plan, reportes,
- * documentos legales, cerrar sesión y eliminar la cuenta con todos sus datos.
+ * "Mi cuenta" (en la web es el menú del usuario): datos del usuario, plan, Rutina (revisión, cierre del periodo,
+ * reportes por correo y recordatorios, que en la web es un grupo del navbar), documentos legales, cerrar sesión y
+ * eliminar la cuenta con todos sus datos.
  */
 export default function AccountScreen() {
   const { user, logout } = useAuth();
@@ -56,12 +82,27 @@ export default function AccountScreen() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [habit, setHabit] = useState<HabitHome | null>(null);
+
+  // Al volver de la revisión o del cierre, el estado cambia: se pide de nuevo cada vez que se entra
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getHabitHome()
+        .then((data) => active && setHabit(data))
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   if (!user) return null;
 
   const fullName = `${user.firstName} ${user.lastName}`.trim();
   const initial = (user.firstName?.[0] ?? user.email?.[0] ?? '?').toUpperCase();
   const isFree = plan.id === 'free';
+  const routine = routineHints(habit);
   const paidWith =
     userPlan?.provider === 'googleplay' ? 'Google Play' : userPlan?.provider === 'mercadopago' ? 'Mercado Pago' : null;
 
@@ -106,21 +147,49 @@ export default function AccountScreen() {
         </View>
       </View>
 
-      {/* Plan y reportes */}
+      {/* Plan */}
       <View className="overflow-hidden rounded-3xl border border-neutral-100 bg-white shadow-sm">
         <MenuRow
           icon={<Crown size={18} color={isFree ? colors.amber600 : colors.yellow400} />}
           label={isFree ? 'Mejorar plan' : `Plan ${plan.name}`}
           detail={isFree ? 'Más créditos de NekoAI cada día' : paidWith ? `Pagado con ${paidWith}` : undefined}
           onPress={() => router.push('/planes')}
-        />
-        <MenuRow
-          icon={<Mail size={18} color={colors.neutral700} />}
-          label="Reportes por correo"
-          detail="Resúmenes con los consejos de NekoAI"
-          onPress={() => router.push('/reportes')}
           last
         />
+      </View>
+
+      {/* Rutina: lo que se hace cada cierto tiempo */}
+      <View>
+        <Text className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-neutral-400">Rutina</Text>
+        <View className="overflow-hidden rounded-3xl border border-neutral-100 bg-white shadow-sm">
+          <MenuRow
+            icon={<CalendarCheck size={18} color={colors.neutral700} />}
+            label="Revisión"
+            detail={routine.reviewHint}
+            attention={routine.reviewDue}
+            onPress={() => router.push('/revision')}
+          />
+          <MenuRow
+            icon={<Flag size={18} color={colors.neutral700} />}
+            label="Cierre del periodo"
+            detail={routine.closeHint}
+            attention={routine.closePending}
+            onPress={() => router.push('/cierre')}
+          />
+          <MenuRow
+            icon={<Mail size={18} color={colors.neutral700} />}
+            label="Reportes por correo"
+            detail="Tu resumen en el correo"
+            onPress={() => router.push('/reportes')}
+          />
+          <MenuRow
+            icon={<BellRing size={18} color={colors.neutral700} />}
+            label="Recordatorios"
+            detail="Cada cuánto revisar y correos"
+            onPress={() => router.push({ pathname: '/revision', params: { seccion: 'recordatorios' } })}
+            last
+          />
+        </View>
       </View>
 
       {/* Legal */}

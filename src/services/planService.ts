@@ -11,6 +11,7 @@ import type { BillingCycle, PlanId } from '../config/plans';
  *   POST /Plans/free      → UserPlan            (elegir Gratis / cancelar el plan pagado)
  *   POST /Plans/checkout  { planId, cycle }     → { redirectUrl }  (link de pago de Mercado Pago)
  *   POST /Plans/sync      → UserPlan            (al volver de Mercado Pago a /planes/retorno)
+ *   GET  /Plans/catalog   → precios y límites vigentes de cada plan (público, sin sesión)
  *
  * Ojo: no usar /Subscriptions, que ya son las suscripciones de egresos fijos del usuario.
  */
@@ -69,3 +70,9 @@ export const getGooglePlayConfig = () => request<GooglePlayConfig>('/Plans/googl
 
 export const registerGooglePlayPurchase = (productId: string, purchaseToken: string) =>
   request<UserPlan>('/Plans/google-play/purchases', { method: 'POST', body: { productId, purchaseToken }, auth: true });
+
+/**
+ * Precios, créditos diarios, correos al mes, días de prueba y costo de cada acción vigentes (sin sesión).
+ * Se devuelve sin tipar: PlanCatalogProvider lo valida con normalizeCatalog (lo que falte sale del respaldo).
+ */
+export const getPlanCatalog = () => request<unknown>('/Plans/catalog');

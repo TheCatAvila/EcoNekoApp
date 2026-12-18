@@ -2,6 +2,7 @@
 import { refreshTokenStorage, tokenStorage, userStorage } from './storage';
 import type { User } from '../types/auth';
 import { emitAppEvent } from './events';
+import { actionBlockedText, blockedText, resetTimeLabel } from './credits/creditState';
 
 // En Expo las variables públicas deben empezar con EXPO_PUBLIC_ (ver .env.example).
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_ECONEKOAPI_BASE_URL ?? '';
@@ -28,9 +29,38 @@ export const CREDITS_CHANGED_EVENT = 'econeko:credits-changed';
 /** Rutas de la API que gastan créditos (chat, lectura de documentos y estados de cuenta). */
 const CREDIT_SPENDING_PATHS = ['/AiChat/ask', '/AiDocuments', '/Statements/analyze'];
 
-const notifyCreditsIfNeeded = (path: string, method: string, status: number) => {
-  const spends = method !== 'GET' && CREDIT_SPENDING_PATHS.some((p) => path.startsWith(p));
-  if (spends || status === 402) emitAppEvent(CREDITS_CHANGED_EVENT);
+/** Rutas que gastan créditos por leer un documento (si no alcanzan, se bloquea solo esa acción). */
+const DOCUMENT_PATHS = ['/AiDocuments', '/Statements/analyze'];
+
+/** Datos del 402 que acompañan a CREDITS_CHANGED_EVENT: el saldo se ajusta al tiro, sin esperar a pedirlo. */
+export interface CreditsExhaustedDetail {
+  remaining: number;
+  resetsAt?: string;
+}
+
+const spendsCredits = (path: string, method: string) =>
+  method !== 'GET' && CREDIT_SPENDING_PATHS.some((p) => path.startsWith(p));
+
+const notifyCreditsIfNeeded = (path: string, method: string, status: number, details?: Record<string, unknown>) => {
+  if (status === 402 && typeof details?.remaining === 'number') {
+    const detail: CreditsExhaustedDetail = {
+      remaining: details.remaining,
+      resetsAt: typeof details.resetsAt === 'string' ? details.resetsAt : undefined,
+    };
+    emitAppEvent(CREDITS_CHANGED_EVENT, detail);
+  } else if (spendsCredits(path, method) || status === 402) {
+    emitAppEvent(CREDITS_CHANGED_EVENT);
+  }
+};
+
+/**
+ * Texto amable para "sin créditos" (en vez del de la API, que dice "medianoche"): la hora de recarga en la hora
+ * del teléfono. Si fue al leer un documento se dice eso; si no, que ya usó los créditos de hoy.
+ * El chat afina el texto con los costos (NekoChatContext).
+ */
+const creditsExhaustedMessage = (path: string, details?: Record<string, unknown>) => {
+  const resetTime = resetTimeLabel(typeof details?.resetsAt === 'string' ? details.resetsAt : '');
+  return DOCUMENT_PATHS.some((p) => path.startsWith(p)) ? actionBlockedText('DocumentRead', resetTime) : blockedText(resetTime);
 };
 
 /** Códigos de error de negocio que envía el backend en `errors.code`. */
@@ -292,7 +322,7 @@ export async function request<T>(
   }
 
   const payload = await response.json().catch(() => null);
-  notifyCreditsIfNeeded(path, method, response.status);
+  notifyCreditsIfNeeded(path, method, response.status, extractBusinessError(payload).details);
 
   if (!response.ok || payload?.success === false) {
     if (response.status === 401 && (auth || formData || rawBody)) {
@@ -308,12 +338,14 @@ export async function request<T>(
     }
 
     const errors = extractErrors(payload);
-    const message =
-      payload?.message ??
-      payload?.title ??
-      errors[0] ??
-      (response.status === 413 ? 'El archivo es demasiado grande (máximo 15 MB).' : 'Ocurrió un error inesperado.');
     const { code, details } = extractBusinessError(payload);
+    const message =
+      code === API_ERROR_CODES.CreditsExhausted
+        ? creditsExhaustedMessage(path, details)
+        : payload?.message ??
+          payload?.title ??
+          errors[0] ??
+          (response.status === 413 ? 'El archivo es demasiado grande (máximo 15 MB).' : 'Ocurrió un error inesperado.');
     throw new ApiError(message, response.status, errors, extractFieldErrors(payload), code, details);
   }
 

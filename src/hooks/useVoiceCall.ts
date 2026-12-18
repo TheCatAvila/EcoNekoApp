@@ -74,6 +74,10 @@ export function useVoiceCall() {
   const [micLevel, setMicLevel] = useState(0);
   /** La llamada no pudo empezar porque no quedan créditos hoy (la pantalla ofrece ver los planes). */
   const [creditsExhausted, setCreditsExhausted] = useState(false);
+  /** Duración máxima que informó la API al conectar y si el límite son los créditos (y no el tiempo máximo). */
+  const [callLimit, setCallLimit] = useState<{ maxSeconds: number; limitedByCredits: boolean } | null>(null);
+  /** La API avisó que los créditos se acaban en alrededor de un minuto. */
+  const [creditsEnding, setCreditsEnding] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const micRef = useRef<MicrophoneStream | null>(null);
@@ -186,6 +190,7 @@ export function useVoiceCall() {
     (message: VoiceServerMessage) => {
       switch (message.type) {
         case 'ready':
+          setCallLimit({ maxSeconds: message.maxSeconds, limitedByCredits: !!message.limitedByCredits });
           readyRef.current = true;
           startedAtRef.current = Date.now();
           timerRef.current = setInterval(() => setElapsed(secondsSoFar()), 1000);
@@ -231,11 +236,9 @@ export function useVoiceCall() {
           break;
 
         case 'ending':
-          setWarning(
-            message.reason === 'credits'
-              ? `Te queda poco crédito por hoy: la llamada se cortará en ${message.secondsLeft} segundos.`
-              : `La llamada se cortará en ${message.secondsLeft} segundos.`,
-          );
+          // Por créditos se muestra un aviso grande en la pantalla (creditsEnding); por tiempo, el texto chico
+          if (message.reason === 'credits') setCreditsEnding(true);
+          else setWarning(`La llamada se cortará en ${message.secondsLeft} segundos.`);
           break;
 
         case 'hangup':
@@ -244,7 +247,7 @@ export function useVoiceCall() {
           stopAudio();
           setStatus('ending');
           if (message.reason === 'time') setWarning('Se cumplió el tiempo máximo de la llamada.');
-          if (message.reason === 'credits') setWarning('Se acabaron tus créditos de NekoAI de hoy.');
+          if (message.reason === 'credits') setWarning('Se acabaron los créditos de hoy para la llamada.');
           break;
 
         case 'error':
@@ -291,6 +294,8 @@ export function useVoiceCall() {
     setWarning(null);
     setToolName(null);
     setElapsed(0);
+    setCallLimit(null);
+    setCreditsEnding(false);
     setStatus('connecting');
 
     ignoreAudioRef.current = false;
@@ -431,6 +436,9 @@ export function useVoiceCall() {
     [],
   );
 
+  /** Segundos de llamada que quedan por créditos (null si el límite es el tiempo máximo o aún no conecta). */
+  const creditsSecondsLeft = callLimit?.limitedByCredits ? Math.max(0, callLimit.maxSeconds - elapsed) : null;
+
   return {
     status,
     muted,
@@ -444,6 +452,8 @@ export function useVoiceCall() {
     elapsed,
     micLevel,
     creditsExhausted,
+    /** Queda alrededor de un minuto de créditos: la pantalla lo avisa para que no se corte de golpe. */
+    nearCreditsLimit: creditsEnding || (creditsSecondsLeft !== null && creditsSecondsLeft <= 60),
     start,
     hangUp,
     interrupt,

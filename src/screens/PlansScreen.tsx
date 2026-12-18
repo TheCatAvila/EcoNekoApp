@@ -4,7 +4,8 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, Clock, ExternalLink, Minus, Sparkles, X } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { usePlan, type PurchaseBlock } from '../context/PlanContext';
-import { COMPARISON_ROWS, PLANS, yearlySavingsPercent, type BillingCycle, type Plan } from '../config/plans';
+import { formatCredits, yearlySavingsPercent, type BillingCycle, type CreditCosts, type Plan } from '../config/plans';
+import { usePlanCatalog } from '../context/PlanCatalogContext';
 import { getErrorMessage } from '../lib/apiClient';
 import { planOnboardingStorage } from '../lib/storage';
 import PlanCard from '../components/plans/PlanCard';
@@ -17,10 +18,11 @@ import { colors } from '../components/ui/theme';
 
 type PaidPlanId = Exclude<Plan['id'], 'free'>;
 
-const FAQS = [
+/** Preguntas frecuentes: los costos y los días de prueba vienen del catálogo vigente (GET /Plans/catalog). */
+const buildFaqs = (costs: CreditCosts, trialDays: number) => [
   {
     q: '¿Cómo funcionan los créditos?',
-    a: 'Cada plan te da créditos de NekoAI todos los días. Un mensaje usa 100, leer un documento 300 y cada minuto de llamada 400. Se recargan a medianoche y no se acumulan. El resto de EcoNeko no gasta créditos.',
+    a: `Cada plan te da créditos de NekoAI todos los días. Un mensaje usa ${formatCredits(costs.ChatMessage)}, leer un documento ${formatCredits(costs.DocumentRead)} y cada minuto de llamada ${formatCredits(costs.VoiceMinute)}. Se recargan a medianoche y no se acumulan. El resto de EcoNeko no gasta créditos.`,
   },
   {
     q: '¿Qué pasa si se me acaban?',
@@ -28,7 +30,9 @@ const FAQS = [
   },
   {
     q: '¿Cómo se paga?',
-    a: 'Con una suscripción de Google Play que se cobra sola cada mes o cada año, con el medio de pago de tu cuenta de Google. Tu primera suscripción parte con días de prueba gratis. EcoNeko no ve los datos de tu tarjeta.',
+    a: `Con una suscripción de Google Play que se cobra sola cada mes o cada año, con el medio de pago de tu cuenta de Google. ${
+      trialDays > 0 ? `Tu primera suscripción parte con ${trialDays} días de prueba gratis. ` : ''
+    }EcoNeko no ve los datos de tu tarjeta.`,
   },
   {
     q: '¿Puedo cambiar o cancelar mi plan?',
@@ -59,6 +63,8 @@ export default function PlansScreen() {
     manageInPlay,
   } = usePlan();
   const params = useLocalSearchParams<{ onboarding?: string }>();
+  const { plans, comparisonRows, costs, trialDays: catalogTrialDays } = usePlanCatalog();
+  const faqs = buildFaqs(costs, catalogTrialDays);
 
   // Se fija al entrar: al elegir plan se limpia la marca, pero queremos terminar el flujo igual
   const [isOnboarding, setIsOnboarding] = useState(params.onboarding === '1');
@@ -207,7 +213,7 @@ export default function PlansScreen() {
         : { label: cycle === 'yearly' ? 'Cambiar a anual' : 'Cambiar a mensual', disabled: false, isCurrent: true };
     }
 
-    const order = PLANS.findIndex((p) => p.id === plan.id) - PLANS.findIndex((p) => p.id === currentPlan.id);
+    const order = plans.findIndex((p) => p.id === plan.id) - plans.findIndex((p) => p.id === currentPlan.id);
     return {
       label:
         order > 0 && isPaid ? `Mejorar a ${plan.name}` : order > 0 ? `Elegir ${plan.name}` : `Cambiar a ${plan.name}`,
@@ -216,7 +222,7 @@ export default function PlansScreen() {
     };
   };
 
-  const maxSavings = Math.max(...PLANS.map(yearlySavingsPercent));
+  const maxSavings = Math.max(...plans.map(yearlySavingsPercent));
 
   /** Estado del plan en una frase, para el subtítulo. */
   const planSummary = (() => {
@@ -367,7 +373,7 @@ export default function PlansScreen() {
 
       {/* Tarjetas */}
       <View className="gap-6 pt-3">
-        {PLANS.map((plan) => {
+        {plans.map((plan) => {
           const cta = ctaFor(plan);
           const offer = plan.id === 'free' ? null : offerFor(plan.id, cycle);
           // La prueba gratis solo se muestra al contratar por primera vez (no al cambiar de plan)
@@ -402,7 +408,7 @@ export default function PlansScreen() {
           <Text className="font-bold text-neutral-900">Compara los planes</Text>
         </View>
         <View className="flex-row border-b border-neutral-100 px-5 py-3">
-          {PLANS.map((p) => (
+          {plans.map((p) => (
             <Text
               key={p.id}
               className={`flex-1 text-center font-black ${
@@ -413,11 +419,11 @@ export default function PlansScreen() {
             </Text>
           ))}
         </View>
-        {COMPARISON_ROWS.map((row, index) => (
+        {comparisonRows.map((row, index) => (
           <View key={row.label} className={`px-5 py-3 ${index > 0 ? 'border-t border-neutral-100' : ''}`}>
             <Text className="mb-1.5 text-xs text-neutral-500">{row.label}</Text>
             <View className="flex-row">
-              {PLANS.map((p) => {
+              {plans.map((p) => {
                 const value = row.value(p);
                 return (
                   <View key={p.id} className="flex-1 items-center">
@@ -440,7 +446,7 @@ export default function PlansScreen() {
 
       {/* Preguntas */}
       <View className="gap-4">
-        {FAQS.map((f) => (
+        {faqs.map((f) => (
           <View key={f.q} className="rounded-3xl border border-neutral-100 bg-white p-5">
             <Text className="mb-1.5 text-sm font-bold text-neutral-900">{f.q}</Text>
             <Text className="text-sm text-neutral-500">{f.a}</Text>

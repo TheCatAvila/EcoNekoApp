@@ -3,15 +3,16 @@
 // (ej: "cambiaron los borradores", "se gastaron créditos"). En React Native no hay window:
 // este bus hace lo mismo con los mismos nombres de evento.
 
-type Listener = () => void;
+/** `detail` equivale al detail de un CustomEvent (ej: el saldo que devolvió un 402). */
+type Listener = (detail?: unknown) => void;
 
 const listeners = new Map<string, Set<Listener>>();
 
-/** Avisa a todos los que escuchan `name` (equivale a window.dispatchEvent(new Event(name))). */
-export function emitAppEvent(name: string) {
+/** Avisa a todos los que escuchan `name` (equivale a window.dispatchEvent(new Event(name)) o CustomEvent con detail). */
+export function emitAppEvent(name: string, detail?: unknown) {
   listeners.get(name)?.forEach((listener) => {
     try {
-      listener();
+      listener(detail);
     } catch (err) {
       if (__DEV__) console.warn(`[EcoNeko] listener de ${name} falló:`, err);
     }

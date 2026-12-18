@@ -97,10 +97,10 @@ export default function AppLayout() {
               <Tabs.Screen name="planes" options={{ href: null, title: 'Planes' }} />
               <Tabs.Screen name="reportes" options={{ href: null, title: 'Reportes' }} />
               <Tabs.Screen name="cuenta" options={{ href: null, title: 'Mi cuenta' }} />
-              {/* Fuera de la barra: Cheques (desde Compromisos), cierre del periodo y revisión semanal (desde Inicio) */}
+              {/* Fuera de la barra: Cheques (desde Compromisos); revisión y cierre del periodo (Mi cuenta → Rutina y la campanita) */}
               <Tabs.Screen name="cheques" options={{ href: null, title: 'Cheques' }} />
               <Tabs.Screen name="cierre" options={{ href: null, title: 'Cierre del periodo' }} />
-              <Tabs.Screen name="revision" options={{ href: null, title: 'Revisión semanal' }} />
+              <Tabs.Screen name="revision" options={{ href: null, title: 'Revisión' }} />
             </Tabs>
             {pathname !== '/asistente' && <CallNekoFab />}
             <DraftsInbox />

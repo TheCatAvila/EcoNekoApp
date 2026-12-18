@@ -24,6 +24,9 @@ import {
 } from '../services/chatService';
 import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
 import { isCreditsExhausted, type PickedFile } from '../lib/apiClient';
+import { useCredits } from './CreditsContext';
+import { actionBlockedText, resetTimeLabel } from '../lib/credits/creditState';
+import type { CreditAction } from '../config/plans';
 import {
   DOCUMENT_MIME_TYPES,
   MAX_ATTACHMENTS,
@@ -95,8 +98,10 @@ interface NekoChatContextValue {
   canAttachMore: boolean;
   /** Agrega archivos ya elegidos. Devuelve un aviso si alguno no se pudo agregar. */
   addFiles: (files: PickedFile[]) => string | null;
-  /** Aviso temporal de la última vez que se agregaron archivos (formato o cantidad). */
+  /** Aviso temporal bajo el cuadro de texto (formato o cantidad de archivos, o una acción sin créditos). */
   attachNotice: string | null;
+  /** Muestra un aviso temporal bajo el cuadro de texto (ej: no alcanzan los créditos para una nota de voz). */
+  flashNotice: (text: string | null) => void;
   removeAttachment: (attachment: PendingAttachment) => void;
   /** Abre el selector de archivos del teléfono. */
   pickFiles: () => Promise<void>;
@@ -113,13 +118,19 @@ interface NekoChatContextValue {
 
 const NekoChatContext = createContext<NekoChatContextValue | null>(null);
 
-/** Mensaje de NekoAI cuando el envío falla. */
-const buildErrorMessage = (err: unknown): ChatMessage => ({
+/**
+ * Mensaje de NekoAI cuando el envío falla. Sin créditos (402): si todavía alcanza para un mensaje, lo que no alcanzó
+ * fue la acción puntual (leer los documentos o la nota de voz) y solo se avisa eso; si no, que ya usó los de hoy
+ * (el chat queda bloqueado con CreditsNotice).
+ */
+const buildErrorMessage = (err: unknown, creditAction: CreditAction = 'ChatMessage', chatMessageCost = 0): ChatMessage => ({
   id: `err-${Date.now()}`,
   role: 'assistant',
   content: isCreditsExhausted(err)
-    ? // Sin créditos: el mensaje de la API ya dice cuándo se recargan (la barra muestra "Mejorar plan")
-      err.message
+    ? actionBlockedText(
+        typeof err.details?.remaining === 'number' && err.details.remaining >= chatMessageCost ? creditAction : 'ChatMessage',
+        resetTimeLabel(typeof err.details?.resetsAt === 'string' ? err.details.resetsAt : ''),
+      )
     : err instanceof Error && err.message
       ? `No pude procesar tu consulta en este momento: ${err.message}`
       : 'No pude conectarme con el servidor. Revisa tu conexión e inténtalo de nuevo.',
@@ -138,6 +149,10 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [attachNotice, setAttachNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Créditos en una ref: addFiles y pickFiles se usan desde varios lugares y no deben cambiar en cada saldo
+  const credits = useCredits();
+  const creditsRef = useRef(credits);
+  creditsRef.current = credits;
 
   const loadStartedRef = useRef(false);
   /** El usuario ya eligió qué ver (envió, abrió otra o pidió un chat nuevo): no se pisa al terminar de cargar. */
@@ -219,8 +234,25 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
 
   // ------------------------------------------------------------------ adjuntos
 
+  const flashNotice = useCallback((text: string | null) => {
+    clearTimeout(noticeTimerRef.current);
+    setAttachNotice(text);
+    if (text) noticeTimerRef.current = setTimeout(() => setAttachNotice(null), 7000);
+  }, []);
+
+  /** Si no alcanzan los créditos para leer un documento se avisa y no se sube nada (el resto del chat sigue). */
+  const documentBlocked = useCallback((): string | null => {
+    const { canAfford, blockedTextFor } = creditsRef.current;
+    if (canAfford('DocumentRead')) return null;
+    const text = blockedTextFor('DocumentRead');
+    flashNotice(text);
+    return text;
+  }, [flashNotice]);
+
   const addFiles = useCallback((list: PickedFile[]): string | null => {
     if (list.length === 0) return null;
+    const blocked = documentBlocked();
+    if (blocked) return blocked;
 
     const used = attachmentsRef.current.filter((a) => a.status !== 'error').length;
     const free = Math.max(0, MAX_ATTACHMENTS - used);
@@ -231,9 +263,7 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
     if (accepted.length < list.length) warning = 'Solo leo PDF, fotos (JPG, PNG, HEIC), CSV o Excel.';
     if (accepted.length > free)
       warning = `Puedo leer hasta ${MAX_ATTACHMENTS} documentos por mensaje. Envía estos y luego adjunta el resto.`;
-    clearTimeout(noticeTimerRef.current);
-    setAttachNotice(warning);
-    if (warning) noticeTimerRef.current = setTimeout(() => setAttachNotice(null), 7000);
+    flashNotice(warning);
 
     for (const file of selected) {
       const localId = `att-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -268,7 +298,7 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
         );
     }
     return warning;
-  }, []);
+  }, [documentBlocked, flashNotice]);
 
   const removeAttachment = useCallback((attachment: PendingAttachment) => {
     setAttachments((prev) => prev.filter((a) => a.localId !== attachment.localId));
@@ -277,6 +307,7 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const pickFiles = useCallback(async () => {
+    if (documentBlocked()) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: DOCUMENT_MIME_TYPES,
@@ -293,9 +324,9 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
         })),
       );
     } catch {
-      setAttachNotice('No pude abrir tus archivos. Inténtalo de nuevo.');
+      flashNotice('No pude abrir tus archivos. Inténtalo de nuevo.');
     }
-  }, [addFiles]);
+  }, [addFiles, documentBlocked, flashNotice]);
 
   // ------------------------------------------------------------------ envío
 
@@ -381,7 +412,10 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
 
         applyReply(response);
       } catch (err) {
-        setMessages((prev) => [...prev, buildErrorMessage(err)]);
+        setMessages((prev) => [
+          ...prev,
+          buildErrorMessage(err, sentAttachments.length ? 'DocumentRead' : 'ChatMessage', creditsRef.current.costOf('ChatMessage')),
+        ]);
         // Los documentos no alcanzaron a enviarse: vuelven al cuadro de texto para reintentar
         if (sentAttachments.length) setAttachments((prev) => [...sentAttachments, ...prev]);
       } finally {
@@ -432,7 +466,7 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         // Se guarda el audio para reintentar sin volver a grabar
         failedVoiceNotesRef.current.set(localId, { audio, durationSeconds });
-        const errorMessage = buildErrorMessage(err);
+        const errorMessage = buildErrorMessage(err, 'AudioMessage', creditsRef.current.costOf('ChatMessage'));
         setMessages((prev) => [
           ...prev.map((m) =>
             m.id === localId
@@ -548,6 +582,7 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
     canAttachMore,
     addFiles,
     attachNotice,
+    flashNotice,
     removeAttachment,
     pickFiles,
     openPanel,

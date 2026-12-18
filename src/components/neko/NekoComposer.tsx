@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react-native';
 import { useNekoChat, type PendingAttachment } from '../../context/NekoChatContext';
+import { useCredits } from '../../context/CreditsContext';
+import { blockedText } from '../../lib/credits/creditState';
 import { useVoiceNoteRecorder } from '../../hooks/useVoiceNoteRecorder';
 import { formatFileSize } from '../../services/documentsService';
 import { VOICE_NOTE_MAX_SECONDS } from '../../lib/voice/voiceNote';
@@ -94,7 +96,11 @@ export default function NekoComposer() {
     pickFiles,
     openCall,
     sendVoiceNote,
+    flashNotice,
   } = useNekoChat();
+  // Sin créditos para un mensaje: el cuadro queda deshabilitado (CreditsNotice explica arriba qué pasó)
+  const { level, canAfford, blockedTextFor, resetTime } = useCredits();
+  const blocked = level === 'blocked';
 
   const recorder = useVoiceNoteRecorder({
     onComplete: (wav, durationSeconds) => void sendVoiceNote(wav, durationSeconds),
@@ -110,8 +116,16 @@ export default function NekoComposer() {
     return () => clearTimeout(id);
   }, [recorderError, clearRecorderError]);
 
-  const canSend = (!!input.trim() || readyAttachments.length > 0) && !isLoading && !uploadingAttachments;
-  const attachDisabled = isLoading || loadingHistory || !canAttachMore;
+  const canSend = (!!input.trim() || readyAttachments.length > 0) && !isLoading && !uploadingAttachments && !blocked;
+  const attachDisabled = isLoading || loadingHistory || !canAttachMore || blocked;
+  const callDisabled = loadingHistory || blocked;
+  const micDisabled = loadingHistory || blocked;
+
+  // Nota de voz: si no alcanza solo para esto, se avisa y el resto del chat sigue igual
+  const startVoiceNote = () => {
+    if (!canAfford('AudioMessage')) flashNotice(blockedTextFor('AudioMessage'));
+    else void recorder.start();
+  };
 
   return (
     <View>
@@ -132,9 +146,11 @@ export default function NekoComposer() {
               value={input}
               onChangeText={setInput}
               multiline
-              editable={!loadingHistory}
+              editable={!loadingHistory && !blocked}
               placeholder={
-                attachments.length > 0
+                blocked
+                  ? blockedText(resetTime)
+                  : attachments.length > 0
                   ? 'Agrega un comentario (opcional), ej: "la pagué con débito"'
                   : 'Pregúntale a NekoAI, anota un gasto o adjunta un documento…'
               }
@@ -157,22 +173,22 @@ export default function NekoComposer() {
               <View className="flex-row items-center gap-1.5">
                 <Pressable
                   onPress={openCall}
-                  disabled={loadingHistory}
+                  disabled={callDisabled}
                   accessibilityLabel="Llamar a NekoAI"
-                  className={`h-9 flex-row items-center gap-1.5 rounded-full px-2.5 active:bg-green-50 ${loadingHistory ? 'opacity-40' : ''}`}
+                  className={`h-9 flex-row items-center gap-1.5 rounded-full px-2.5 active:bg-green-50 ${callDisabled ? 'opacity-40' : ''}`}
                 >
                   <Phone size={16} color={colors.green700} />
                   <Text className="text-xs font-semibold text-green-700">Llamar</Text>
                 </Pressable>
                 {showMic ? (
                   <Pressable
-                    onPress={() => void recorder.start()}
-                    disabled={loadingHistory}
+                    onPress={startVoiceNote}
+                    disabled={micDisabled}
                     accessibilityLabel="Grabar nota de voz"
                     accessibilityHint={`Dile a NekoAI lo que quieres anotar (máx. ${VOICE_NOTE_MAX_SECONDS} s)`}
-                    className={`h-9 w-9 items-center justify-center rounded-full active:scale-95 active:bg-green-700 ${loadingHistory ? 'bg-neutral-200' : 'bg-neutral-900'}`}
+                    className={`h-9 w-9 items-center justify-center rounded-full active:scale-95 active:bg-green-700 ${micDisabled ? 'bg-neutral-200' : 'bg-neutral-900'}`}
                   >
-                    <Mic size={16} color={loadingHistory ? colors.neutral400 : colors.white} />
+                    <Mic size={16} color={micDisabled ? colors.neutral400 : colors.white} />
                   </Pressable>
                 ) : (
                   <Pressable

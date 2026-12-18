@@ -13,7 +13,8 @@ import NekoComposer from '../components/neko/NekoComposer';
 import NekoWelcome from '../components/neko/NekoWelcome';
 import NekoConversationList from '../components/neko/NekoConversationList';
 import NekoAvatar from '../components/neko/NekoAvatar';
-import CreditsBar from '../components/credits/CreditsBar';
+import CreditsIndicator from '../components/credits/CreditsIndicator';
+import CreditsNotice from '../components/credits/CreditsNotice';
 import { Screen } from '../components/ui/Screen';
 import { colors } from '../components/ui/theme';
 
@@ -158,6 +159,8 @@ export default function ChatScreen() {
         <Text numberOfLines={1} className="ml-1 flex-1 text-sm font-semibold text-neutral-700">
           {title}
         </Text>
+        {/* Solo aparece cuando quedan pocos créditos (30 % o menos) */}
+        <CreditsIndicator />
         <Pressable
           onPress={resetChat}
           disabled={isLoading || messages.length === 0}
@@ -172,7 +175,7 @@ export default function ChatScreen() {
       <NekoConversation empty={<NekoWelcome />} />
 
       <View className="gap-2 px-3 pb-3 pt-1">
-        <CreditsBar />
+        <CreditsNotice />
         <NekoComposer />
       </View>
 

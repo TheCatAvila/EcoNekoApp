@@ -20,13 +20,14 @@ import { NekoFace, NekoIllustration } from '../brand/Brand';
 import { openDraftsInbox, usePendingDraftsCount } from '../ai/DraftsInbox';
 import { usePageTip } from '../neko/NekoPageTip';
 import { useNekoChat } from '../../context/NekoChatContext';
-import { formatGuideDate } from '../../services/guideService';
 import { dismissTip, type HabitHome, type NekoTip, type TipSeverity } from '../../services/habitService';
 
 /*
  * Campanita de avisos del inicio: junta lo que antes iba en fila sobre los números (borradores por confirmar,
- * consejos de Neko, revisión semanal, cierre del periodo y el tip de subir la cartola). El contador cuenta lo
+ * consejos de Neko, revisión, cierre del periodo y el tip de subir la cartola). El contador cuenta lo
  * que pide hacer algo; el tip de subir documentos se ve adentro pero no suma.
+ * La revisión solo avisa los primeros días de cada ciclo (según la periodicidad elegida); el resto del tiempo, la
+ * revisión, el cierre y los reportes se encuentran en Mi cuenta → Rutina.
  */
 
 const SEVERITY: Record<TipSeverity, { Icon: LucideIcon; box: string; icon: string; iconColor: string }> = {
@@ -101,7 +102,7 @@ export default function NotificationsBell({ habit, onHabitChanged }: Props) {
   const review = habit?.weeklyReview;
   const close = habit?.periodClose;
   // Si Neko ya trae un consejo que lleva a la revisión o al cierre, no se repite el aviso
-  const reviewDue = !!review?.isDue && !tips.some((t) => t.actionRoute === '/revision');
+  const reviewDue = !!(review?.notify ?? review?.isDue) && !tips.some((t) => t.actionRoute === '/revision');
   const closePending = !!close?.isPending && !tips.some((t) => t.actionRoute === '/cierre');
   const badge = (drafts > 0 ? 1 : 0) + tips.length + (reviewDue ? 1 : 0) + (closePending ? 1 : 0);
   const empty = badge === 0 && !uploadTip.banner;
@@ -180,8 +181,8 @@ export default function NotificationsBell({ habit, onHabitChanged }: Props) {
               icon={<CalendarCheck size={16} color={colors.white} />}
               iconBox="bg-neutral-900"
               box="bg-white border-neutral-200"
-              title="Toca tu revisión semanal"
-              message="Un minuto para dejar tus cuentas igual que tu banco y ver qué viene esta semana."
+              title="Toca tu revisión"
+              message="Un minuto para dejar tus cuentas igual que tu banco y ver lo que viene."
               actionLabel="Revisar ahora"
               onAction={() => go(() => router.push('/revision'))}
             />
@@ -226,29 +227,6 @@ export default function NotificationsBell({ habit, onHabitChanged }: Props) {
           )}
         </View>
 
-        {/* Lo que viene (sin apuro): siempre a mano */}
-        {(review || close) && (
-          <View className="mt-5 flex-row flex-wrap gap-2 border-t border-neutral-100 pt-4">
-            {review && !review.isDue && (
-              <Pressable
-                onPress={() => go(() => router.push('/revision'))}
-                className="flex-row items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 active:bg-neutral-50"
-              >
-                <CalendarCheck size={14} color={colors.neutral600} />
-                <Text className="text-xs font-semibold text-neutral-600">Próxima revisión: {formatGuideDate(review.nextReviewOn)}</Text>
-              </Pressable>
-            )}
-            {close && !close.isPending && (
-              <Pressable
-                onPress={() => go(() => router.push('/cierre'))}
-                className="flex-row items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 active:bg-neutral-50"
-              >
-                <Flag size={14} color={colors.neutral600} />
-                <Text className="text-xs font-semibold text-neutral-600">Próximo cierre: {formatGuideDate(close.nextCloseOn)}</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
       </ModalSheet>
     </>
   );

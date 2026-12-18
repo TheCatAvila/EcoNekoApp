@@ -49,7 +49,23 @@ export interface WeeklyReviewStatus {
   nextReviewOn: string;
   /** 0 = domingo … 6 = sábado. */
   reviewDay: number;
+  /**
+   * ¿Se avisa hoy en la campanita? Solo los primeros días de cada ciclo; isDue sigue en true hasta hacerla (se ve
+   * como pendiente en Mi cuenta → Rutina). Sin este campo (API antigua), se usa isDue.
+   */
+  notify?: boolean;
+  frequency?: ReviewFrequency;
 }
+
+/** Cada cuánto toca la revisión. */
+export type ReviewFrequency = 'weekly' | 'biweekly' | 'monthly' | 'off';
+
+export const REVIEW_FREQUENCY_LABELS: Record<ReviewFrequency, string> = {
+  weekly: 'Cada semana',
+  biweekly: 'Cada 2 semanas',
+  monthly: 'Una vez al mes',
+  off: 'Sin recordatorio',
+};
 
 export type TipSeverity = 'info' | 'warning' | 'danger' | 'celebrate';
 export type TipMood = 'happy' | 'neutral' | 'worried' | 'proud';
@@ -69,6 +85,7 @@ export interface NekoTip {
 
 export interface HabitSettings {
   weeklyReviewDay: number;
+  reviewFrequency?: ReviewFrequency;
   emailReminders: boolean;
   emailVerified: boolean;
 }
@@ -136,11 +153,11 @@ export const completePeriodClose = () => post('/habit/period-close/complete');
 
 export const completeWeeklyReview = () => post('/habit/weekly-review/complete');
 
-export const updateHabitSettings = (weeklyReviewDay: number, emailReminders: boolean) =>
+export const updateHabitSettings = (weeklyReviewDay: number, emailReminders: boolean, reviewFrequency?: ReviewFrequency) =>
   request<HabitSettings>('/habit/settings', {
     method: 'PUT',
     auth: true,
-    body: { weeklyReviewDay, emailReminders },
+    body: { weeklyReviewDay, emailReminders, reviewFrequency },
   });
 
 export const dismissTip = (key: string) => post('/habit/tips/dismiss', { key });

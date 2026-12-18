@@ -2,7 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './AuthContext';
-import { getPlan, type BillingCycle, type Plan, type PlanId } from '../config/plans';
+import type { BillingCycle, Plan, PlanId } from '../config/plans';
+import { usePlanCatalog } from './PlanCatalogContext';
 import { getErrorMessage } from '../lib/apiClient';
 import { planOnboardingStorage } from '../lib/storage';
 import {
@@ -98,6 +99,10 @@ const RENEWING = new Set(['trial', 'active', 'past_due']);
 
 export function PlanProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  // Nombres y límites de los planes: del catálogo vigente (GET /Plans/catalog)
+  const { getPlan } = usePlanCatalog();
+  const getPlanRef = useRef(getPlan);
+  getPlanRef.current = getPlan;
   const [userPlan, setUserPlan] = useState<UserPlan | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [store, setStore] = useState<StoreState>(EMPTY_STORE);
@@ -185,7 +190,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         setPurchaseState({ status: 'verifying' });
         try {
           const updated = await registerPurchase(purchase, { silent: false });
-          const name = getPlan(updated?.planId ?? 'free').name;
+          const name = getPlanRef.current(updated?.planId ?? 'free').name;
           setPurchaseState(
             purchase.isPending
               ? {

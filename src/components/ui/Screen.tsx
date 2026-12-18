@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, RefObject } from 'react';
 import { KeyboardAvoidingView, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Gradient } from './Gradient';
@@ -12,7 +12,12 @@ interface ScreenProps {
   refreshing?: boolean;
   onRefresh?: () => void;
   edges?: ('top' | 'bottom' | 'left' | 'right')[];
+  /** Para mover el scroll desde la pantalla (ej: bajar a una sección al abrirla con un parámetro). */
+  scrollRef?: RefObject<ScreenScrollRef | null>;
 }
+
+/** Lo que se puede hacer con el scroll de la pantalla (scrollTo, scrollToEnd…). */
+export type ScreenScrollRef = ComponentRef<typeof ScrollView>;
 
 /** Contenedor base: fondo con gradiente, safe area, teclado y scroll. */
 export function Screen({
@@ -22,6 +27,7 @@ export function Screen({
   refreshing,
   onRefresh,
   edges = ['top', 'left', 'right'],
+  scrollRef,
 }: ScreenProps) {
   return (
     <Gradient colors={backgroundGradient} className="flex-1">
@@ -34,6 +40,7 @@ export function Screen({
         <KeyboardAvoidingView className="flex-1" behavior="padding">
           {scroll ? (
             <ScrollView
+              ref={scrollRef}
               keyboardShouldPersistTaps="handled"
               contentContainerClassName={contentClassName}
               refreshControl={

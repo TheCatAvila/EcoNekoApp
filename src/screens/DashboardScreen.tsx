@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { AlertTriangle, Crown, Plus, UserRound } from 'lucide-react-native';
+import { AlertTriangle, Crown, UserRound } from 'lucide-react-native';
 import { request } from '../lib/apiClient';
 import { onAppEvents } from '../lib/events';
 import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
@@ -9,7 +9,6 @@ import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
 import DashboardCharts from '../components/dashboard/charts/DashboardCharts';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
-import AddIncomeModal from '../components/dashboard/AddIncomeModal';
 import SpendingGuideHome from '../components/guide/SpendingGuideHome';
 import PeriodSummaryCard from '../components/guide/PeriodSummaryCard';
 import OnboardingCard from '../components/habit/OnboardingCard';
@@ -17,12 +16,10 @@ import NotificationsBell from '../components/home/NotificationsBell';
 import { getHabitHome, type HabitHome } from '../services/habitService';
 import { formatGuideDate, getSpendingGuide, type SpendingGuide } from '../services/guideService';
 import { CallNekoCard } from '../components/neko/CallNeko';
-import { Screen } from '../components/ui/Screen';
+import { Screen, type ScreenScrollRef } from '../components/ui/Screen';
 import { PageHeader } from '../components/ui/PageHeader';
-import { ActionButton } from '../components/ui/buttons';
 import { LoadingView } from '../components/ui/feedback';
 import { colors } from '../components/ui/theme';
-import type { Account } from '../types/finance';
 import type { User } from '../types/auth';
 
 // v2: el periodo va de sueldo a sueldo (o es el mes calendario si no hay un ingreso fijo)
@@ -37,14 +34,16 @@ export default function DashboardScreen() {
   const isFree = plan.id === 'free';
 
   const [userData, setUserData] = useState<User | null>(null);
-  const [accounts, setAccounts] = useState<Account[]>([]);
   const [summary, setSummary] = useState<SpendingGuide | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isAddIncomeModalOpen, setIsAddIncomeModalOpen] = useState(false);
   const [chartsKey, setChartsKey] = useState(0);
   const [habit, setHabit] = useState<HabitHome | null>(null);
+  const routinePending = !!habit?.weeklyReview?.isDue || !!habit?.periodClose?.isPending;
+  // "¿Por qué?" del consejo de Neko: baja al desglose (posición de la guía + la del desglose dentro de ella)
+  const scrollRef = useRef<ScreenScrollRef>(null);
+  const guideY = useRef(0);
 
   // v2 (etapa 5): guía y consejos de Neko. Va aparte: si falla, el resto del inicio se ve igual.
   const fetchHabit = useCallback(() => {
@@ -59,14 +58,12 @@ export default function DashboardScreen() {
 
   const fetchDashboardData = useCallback(async () => {
     try {
-      const [userResponse, accountsResponse, summaryResponse] = await Promise.all([
+      const [userResponse, summaryResponse] = await Promise.all([
         request<User>('/Users/me', { auth: true }),
-        request<Account[]>('/Accounts/me', { auth: true }),
         getSpendingGuide(),
       ]);
 
       setUserData(userResponse);
-      setAccounts(accountsResponse);
       setSummary(summaryResponse);
       setError(null);
     } catch {
@@ -133,6 +130,7 @@ export default function DashboardScreen() {
   return (
     <Screen
       contentClassName="p-4 gap-6 pb-28"
+      scrollRef={scrollRef}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
@@ -140,31 +138,12 @@ export default function DashboardScreen() {
         setChartsKey((k) => k + 1);
       }}
     >
-      <AddIncomeModal
-        open={isAddIncomeModalOpen}
-        accounts={accounts}
-        onClose={() => setIsAddIncomeModalOpen(false)}
-        onSaved={() => {
-          setIsAddIncomeModalOpen(false);
-          fetchDashboardData();
-          setChartsKey((k) => k + 1);
-        }}
-      />
-
-      {/* Encabezado: saludo, cerrar sesión y acción de la página */}
+      {/* Encabezado: saludo, plan, avisos y Mi cuenta. "Nuevo ingreso" vive en Ingresos (igual que la web) */}
       <View className="flex-row items-start justify-between gap-3">
         <View className="flex-1">
           <PageHeader
             title={`Hola, ${userData?.firstName ?? ''}`}
             subtitle={summary ? periodSubtitle(summary) : undefined}
-            actions={
-              <ActionButton
-                variant="green"
-                onPress={() => setIsAddIncomeModalOpen(true)}
-                icon={<Plus size={16} color={colors.white} />}
-                label="Nuevo ingreso"
-              />
-            }
           />
         </View>
         {/* Plan (invita a mejorar si es Gratis), avisos y Mi cuenta: planes, reportes, cerrar sesión */}
@@ -183,13 +162,17 @@ export default function DashboardScreen() {
             </Text>
           </Pressable>
           <NotificationsBell habit={habit} onHabitChanged={fetchHabit} />
+          {/* Mi cuenta también reúne la Rutina: un punto ámbar si la revisión o el cierre están pendientes */}
           <Pressable
             onPress={() => router.push('/cuenta')}
-            accessibilityLabel="Mi cuenta"
+            accessibilityLabel={routinePending ? 'Mi cuenta: tienes algo pendiente en tu rutina' : 'Mi cuenta'}
             hitSlop={4}
-            className="rounded-xl p-2 active:bg-neutral-100"
+            className="relative rounded-xl p-2 active:bg-neutral-100"
           >
             <UserRound size={20} color={colors.neutral500} />
+            {routinePending && (
+              <View className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border border-white bg-amber-500" />
+            )}
           </Pressable>
         </View>
       </View>
@@ -199,13 +182,20 @@ export default function DashboardScreen() {
 
       {/* Lo importante primero: cuánto te queda */}
       {summary && (
-        <SpendingGuideHome
-          guide={summary}
-          onChanged={() => {
-            fetchDashboardData();
-            setChartsKey((k) => k + 1);
+        <View
+          onLayout={(e) => {
+            guideY.current = e.nativeEvent.layout.y;
           }}
-        />
+        >
+          <SpendingGuideHome
+            guide={summary}
+            onChanged={() => {
+              fetchDashboardData();
+              setChartsKey((k) => k + 1);
+            }}
+            onRevealWhy={(y) => scrollRef.current?.scrollTo({ y: Math.max(0, guideY.current + y - 16), animated: true })}
+          />
+        </View>
       )}
 
       <PeriodSummaryCard refreshKey={chartsKey} />

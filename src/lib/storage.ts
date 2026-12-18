@@ -66,3 +66,14 @@ export const planOnboardingStorage = {
   set: (email: string) => AsyncStorage.setItem(PLAN_ONBOARDING_KEY, email.trim().toLowerCase()),
   clear: () => AsyncStorage.removeItem(PLAN_ONBOARDING_KEY),
 };
+
+const PLAN_CATALOG_KEY = 'econeko_plan_catalog';
+
+/**
+ * Última copia del catálogo de planes (GET /Plans/catalog): se usa al abrir la app mientras llega el vigente,
+ * para no mostrar los precios del respaldo si ya cambiaron. Lo valida PlanCatalogProvider (normalizeCatalog).
+ */
+export const planCatalogStorage = {
+  get: async () => safeParse<unknown>(await AsyncStorage.getItem(PLAN_CATALOG_KEY)),
+  set: (catalog: unknown) => AsyncStorage.setItem(PLAN_CATALOG_KEY, JSON.stringify(catalog)).catch(() => undefined),
+};

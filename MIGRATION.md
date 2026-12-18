@@ -12,6 +12,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-12-04 | `b07bb2b` (Update: cuadrador y suscripciones) — MVP | **Fase 2a:** capa compartida al día (servicios, tipos, lib, hooks), NekoAI con conversaciones del servidor e historial, documentos adjuntos, borradores con todos sus editores y "Confirmar todo", bandeja con documentos que esperan respuesta, créditos de NekoAI (barra y límites en la llamada), consentimiento en el registro |
 | 2026-12-10 | `9d142ac` (Update: liquidez extendida) + notas de voz (aún sin commit en el repo web al momento de migrar) | **Fase 3:** EcoNeko v2 (el saldo del banco manda: guía de gasto, "Actualizar saldo", "Ya pagué", compromisos, cierre de período y revisión semanal, ahorro, ingresos principal/variable) y notas de voz en el chat |
 | 2026-12-17 | Rediseño de Cuentas + datos de transferencia por NekoAI (aún sin commit en el repo web al momento de migrar) | Cuentas con la tarjeta real o el logo del banco, hoja de detalle, editar tarjetas con su diseño, estados de cuenta "a mano", borrador de datos de transferencia y copia solo con los datos |
+| 2026-12-18 | `0d1f00a` (Update: créditos de IA visibles de forma progresiva) + navbar con Rutina y periodicidad de la revisión (aún sin commit en el repo web al momento de migrar) | Inicio con tarjetas por estado (`a21aadf`, `ff4d4f6`, `fd38c11`, `3a4b685`), precios y límites desde `GET /Plans/catalog` (`63dcab3`), créditos visibles de a poco (`0d1f00a`), Rutina en Mi cuenta y revisión semanal / cada 2 semanas / mensual / sin recordatorio |
 
 ## Equivalencias principales
 
@@ -369,6 +370,34 @@ de NekoAI y los campos de los modales.
 | Lo mismo en todos los modales con formulario, y el modal a pantalla completa (`statusBarTranslucent`, `navigationBarTranslucent`) para que el teclado y el modal se midan igual | `components/ui/ModalSheet.tsx` |
 
 Si en algún teléfono la ventana sí se achica, `KeyboardAvoidingView` calcula 0 y no suma espacio de más.
+
+## Rutina, revisión con periodicidad, planes desde la API y créditos de a poco (2026-12-18)
+
+Solo JavaScript: **no hace falta un build nuevo de EAS**. Necesita la API con la migración `ReviewFrequency`
+(`PUT /habit/settings` con `reviewFrequency`) y `GET /Plans/catalog`; con una API antigua la app sigue funcionando
+(revisión semanal y precios del respaldo).
+
+| Pieza | Archivos |
+|---|---|
+| **Revisión con periodicidad**: "Cada cuánto" (cada semana, cada 2 semanas, una vez al mes, sin recordatorio), "El primer… del mes" en mensual, título "Revisión" y textos según la periodicidad | `services/habitService.ts` (`ReviewFrequency`, `REVIEW_FREQUENCY_LABELS`, `notify`), `screens/WeeklyReviewScreen.tsx` |
+| La campanita solo avisa la revisión los 3 primeros días de cada ciclo (`notify`) y ya no muestra "Próxima revisión / Próximo cierre" al pie | `components/home/NotificationsBell.tsx` |
+| **Rutina** (en la web es un grupo del navbar): en Mi cuenta, Revisión, Cierre del periodo y Reportes por correo con su estado ("Toca ahora", "Pendiente · 2/3 listos", "Próxima: …") y **Recordatorios**, que abre la revisión y baja directo a los ajustes. Punto ámbar en el ícono de Mi cuenta del inicio si hay algo pendiente | `screens/AccountScreen.tsx`, `screens/DashboardScreen.tsx`, `components/ui/Screen.tsx` (`scrollRef`) |
+| **Precios y límites desde la API** (`GET /Plans/catalog`, público): se piden al abrir y al volver a la app; mientras tanto, la copia guardada o el respaldo. Nombres, créditos diarios, correos al mes, costo de cada acción y preguntas frecuentes salen de ahí | `context/PlanCatalogContext.tsx` (nuevo, en `app/_layout.tsx`), `config/plans.ts` (igual que la web), `lib/storage.ts` (`planCatalogStorage`), `services/planService.ts`, `context/PlanContext.tsx`, `screens/PlansScreen.tsx` |
+| **Créditos visibles de a poco**: sin barra fija en el chat; indicador chico en la cabecera desde el 30 %, aviso sobre el cuadro de texto desde el 10 % (30 % en Gratis) y chat bloqueado con un mensaje amable. Nunca se muestran mensajes restantes | `lib/credits/creditState.ts` (igual que la web), `context/CreditsContext.tsx`, `components/credits/CreditsIndicator.tsx` y `CreditsNotice.tsx` (nuevos), `screens/ChatScreen.tsx`; se borró `CreditsBar.tsx` |
+| Bloqueo por acción: si no alcanza para leer un documento o una nota de voz, se avisa solo eso. Los 402 dicen la hora de recarga del teléfono | `context/NekoChatContext.tsx` (`flashNotice`), `components/neko/NekoComposer.tsx`, `lib/apiClient.ts`, `lib/events.ts` (eventos con datos) |
+| Llamada: "Te alcanza para unos N minutos" al llamar y en la tarjeta del inicio, aviso "Te queda alrededor de 1 minuto" y pantalla "Por hoy no alcanza para una llamada" con "Ver planes" | `hooks/useVoiceCall.ts` (`nearCreditsLimit`), `screens/VoiceCallScreen.tsx`, `components/neko/CallNeko.tsx` |
+| Planes: detalle de créditos de hoy (usados de total, hora de recarga y costo de cada acción) | `components/credits/CreditsDetailCard.tsx` |
+| **Inicio**: "Te quedan", "Máximo al día" y "Cuando llegue tu sueldo" en tarjetas con franja y degradé según el estado; lo que opina Neko en una línea con "¿Por qué?" (en la web va en el globo del asistente flotante); "¿Por qué este número?" en su propia tarjeta; saldos viejos con Neko revisando la cuenta; cuotas, por recibir, cupo, patrimonio y cuentas con el color de su estado. Sin "Nuevo ingreso" en el inicio (sigue en Ingresos) | `components/guide/SpendingGuideHome.tsx`, `screens/DashboardScreen.tsx`, `components/ui/theme.ts` |
+| Resumen del periodo con franja tricolor y gráficos con fondo crema | `components/guide/PeriodSummaryCard.tsx`, `components/dashboard/charts/chartKit.tsx`, `DashboardCharts.tsx` |
+
+### Quedan fuera a propósito
+- El asistente flotante de la web (Neko con poses, globo con consejos al azar y "ok" al confirmar): en la app el botón
+  flotante es la llamada. Sus consejos al azar (`RANDOM_TIPS` en `nekoTips.ts` de la web) no se copiaron.
+- El simulador de créditos de desarrollo (`econekoCredits` en la consola del navegador).
+
+### A revisar en el teléfono
+- No se pudo abrir en un dispositivo aquí: el chequeo de tipos no suma errores (quedan los 6 de antes) y
+  `npx expo export --platform android` arma el bundle sin errores.
 
 ## Pendiente
 

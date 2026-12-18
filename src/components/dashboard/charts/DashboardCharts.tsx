@@ -84,10 +84,12 @@ export default function DashboardCharts({ refreshKey = 0 }: { refreshKey?: numbe
       {/* Filtro de periodo: una sola fila sobre los gráficos que afecta */}
       <View className="gap-3 pt-2">
         <View className="flex-row items-center gap-2">
-          <BarChart3 size={16} color={colors.neutral400} />
+          <View className="h-7 w-7 items-center justify-center rounded-lg bg-emerald-100">
+            <BarChart3 size={16} color={colors.emerald700} />
+          </View>
           <Text className="text-sm font-bold text-neutral-700">Tus patrones de gasto</Text>
         </View>
-        <View className="flex-row self-start rounded-xl border border-neutral-100 bg-white p-1">
+        <View className="flex-row self-start rounded-xl border border-neko-line bg-neko-cream p-1">
           {PERIODS.map((p) => (
             <Pressable
               key={p.key}

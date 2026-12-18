@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
+import { Gradient } from '../../ui/Gradient';
 
 /** Colores de los gráficos (validados para daltonismo: verde claro vs rojo oscuro). */
 export const CHART_COLORS = {
@@ -38,7 +39,13 @@ export function ChartCard({
   children: ReactNode;
 }) {
   return (
-    <View className="rounded-3xl border border-neutral-100 bg-white p-5 shadow-sm">
+    // Fondo crema arriba que se aclara (from-neko-cream/60 via-white en la web)
+    <Gradient
+      colors={['rgba(255,244,222,0.6)', '#ffffff', '#ffffff']}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 0, y: 1 }}
+      style={{ borderRadius: 24, borderWidth: 1, borderColor: 'rgba(240,221,184,0.7)', padding: 20 }}
+    >
       <View className="mb-4 gap-2">
         <View>
           <Text className="text-sm font-bold text-neutral-700">{title}</Text>
@@ -47,7 +54,7 @@ export function ChartCard({
         {actions}
       </View>
       {children}
-    </View>
+    </Gradient>
   );
 }
 

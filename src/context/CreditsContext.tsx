@@ -1,22 +1,41 @@
 // src/context/CreditsContext.tsx
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from './AuthContext';
 import { usePlan } from './PlanContext';
-import { CREDITS_CHANGED_EVENT } from '../lib/apiClient';
+import { usePlanCatalog } from './PlanCatalogContext';
+import { CREDITS_CHANGED_EVENT, type CreditsExhaustedDetail } from '../lib/apiClient';
 import { onAppEvent } from '../lib/events';
-import { CREDIT_COSTS, type CreditAction } from '../config/plans';
+import { CREDIT_ACTIONS, type CreditAction, type CreditCosts } from '../config/plans';
 import { getMyCredits, type CreditBalance } from '../services/creditsService';
+import {
+  actionBlockedText,
+  creditLevel,
+  resetTimeLabel,
+  upgradeMessage,
+  voiceMinutesFor,
+  type CreditLevel,
+} from '../lib/credits/creditState';
 
 interface CreditsContextType {
   balance: CreditBalance | null;
   isLoading: boolean;
   refresh: () => Promise<void>;
-  /** Costo de una acción (el de la API si ya cargó; si no, el del catálogo local). */
+  /** Costo de una acción (el del saldo si ya cargó; si no, el del catálogo de planes). */
   costOf: (action: CreditAction) => number;
   /** ¿Le alcanza para hacer esta acción ahora? (true mientras carga: la API decide igual). */
   canAfford: (action: CreditAction, quantity?: number) => boolean;
+  /** Qué tan visible se hacen los créditos (ver lib/credits/creditState.ts). 'ok' mientras carga. */
+  level: CreditLevel;
+  /** Hora de la recarga en la hora del teléfono ("00:00"). */
+  resetTime: string;
+  /** Minutos de llamada que alcanzan (null mientras carga). */
+  voiceMinutes: number | null;
+  /** "Con Plus tendrías 3,5 veces más créditos cada día" (null si no hay plan siguiente o no cargó). */
+  upgradeText: string | null;
+  /** Texto cuando una acción puntual no alcanza (ej: leer un documento). */
+  blockedTextFor: (action: CreditAction) => string;
 }
 
 const CreditsContext = createContext<CreditsContextType | null>(null);
@@ -30,6 +49,7 @@ const CreditsContext = createContext<CreditsContextType | null>(null);
 export function CreditsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { userPlan } = usePlan();
+  const { costs, getPlan } = usePlanCatalog();
   const [balance, setBalance] = useState<CreditBalance | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const inFlight = useRef<Promise<void> | null>(null);
@@ -65,7 +85,21 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
   // Acciones que gastan créditos y vuelta a la app
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = onAppEvent(CREDITS_CHANGED_EVENT, () => {
+    const off = onAppEvent(CREDITS_CHANGED_EVENT, (event) => {
+      // "Sin créditos" (402): el saldo se ajusta al tiro con lo que dijo la API, sin esperar la consulta
+      const detail = event as CreditsExhaustedDetail | undefined;
+      if (detail && typeof detail.remaining === 'number') {
+        setBalance((prev) =>
+          prev
+            ? {
+                ...prev,
+                remaining: Math.max(0, detail.remaining),
+                used: Math.max(prev.used, prev.dailyCredits - Math.max(0, detail.remaining)),
+                resetsAt: detail.resetsAt ?? prev.resetsAt,
+              }
+            : prev,
+        );
+      }
       // Pequeña espera: el cobro se registra justo después de responder
       clearTimeout(timer);
       timer = setTimeout(() => refresh(), 400);
@@ -90,8 +124,8 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
   }, [balance?.resetsAt, refresh]);
 
   const costOf = useCallback(
-    (action: CreditAction) => balance?.costs?.[action] ?? CREDIT_COSTS[action],
-    [balance],
+    (action: CreditAction) => balance?.costs?.[action] ?? costs[action],
+    [balance, costs],
   );
 
   const canAfford = useCallback(
@@ -99,8 +133,20 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
     [balance, costOf],
   );
 
+  const allCosts = useMemo(
+    () => Object.fromEntries(CREDIT_ACTIONS.map((a) => [a, costOf(a)])) as CreditCosts,
+    [costOf],
+  );
+  const level: CreditLevel = balance ? creditLevel(balance, allCosts) : 'ok';
+  const resetTime = balance ? resetTimeLabel(balance.resetsAt) : '00:00';
+  const voiceMinutes = balance ? voiceMinutesFor(balance, allCosts) : null;
+  const upgradeText = balance?.nextPlan ? upgradeMessage(balance, getPlan(balance.nextPlan.planId).name) : null;
+  const blockedTextFor = useCallback((action: CreditAction) => actionBlockedText(action, resetTime), [resetTime]);
+
   return (
-    <CreditsContext.Provider value={{ balance, isLoading, refresh, costOf, canAfford }}>
+    <CreditsContext.Provider
+      value={{ balance, isLoading, refresh, costOf, canAfford, level, resetTime, voiceMinutes, upgradeText, blockedTextFor }}
+    >
       {children}
     </CreditsContext.Provider>
   );

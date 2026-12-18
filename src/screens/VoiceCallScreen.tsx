@@ -3,7 +3,8 @@ import { ActivityIndicator, Animated, BackHandler, Easing, Pressable, ScrollView
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
-import { AlertCircle, CheckCircle2, Landmark, Mic, MicOff, Phone, PhoneOff, Sparkles } from 'lucide-react-native';
+import { AlertCircle, CheckCircle2, Crown, Hourglass, Landmark, Mic, MicOff, Moon, Phone, PhoneOff, Sparkles } from 'lucide-react-native';
+import { router } from 'expo-router';
 import { useVoiceCall, type VoiceCallStatus, type VoiceCallSummary } from '../hooks/useVoiceCall';
 import { VOICE_CALL_ENDED_EVENT, toolStatusLabel } from '../services/voiceService';
 import { emitAppEvent } from '../lib/events';
@@ -15,6 +16,16 @@ import { ModalSheet } from '../components/ui/ModalSheet';
 import AiUiCards from '../components/ai/AiUiCards';
 import { NekoFace, NekoIllustration } from '../components/brand/Brand';
 import { brandGradient, colors } from '../components/ui/theme';
+import { usePlanCatalog } from '../context/PlanCatalogContext';
+import { CREDIT_ACTIONS, type CreditCosts } from '../config/plans';
+import { getMyCredits, type CreditBalance } from '../services/creditsService';
+import {
+  actionBlockedText,
+  resetTimeLabel,
+  upgradeMessage,
+  voiceMinutesFor,
+  voiceMinutesLabel,
+} from '../lib/credits/creditState';
 
 interface Props {
   /** Cierra la pantalla (volver a la app). */
@@ -35,12 +46,47 @@ const STATUS_TEXT: Record<VoiceCallStatus, string> = {
 };
 
 /**
+ * Créditos para la llamada. Esta pantalla vive fuera de las pestañas (la abren el widget y el atajo del ícono),
+ * sin CreditsProvider: pide el saldo una vez al abrir. La llamada no lo espera: si no alcanzan, la API la rechaza
+ * y se muestra CallCreditsBlocked.
+ */
+function useCallCredits() {
+  const { costs: catalogCosts, getPlan } = usePlanCatalog();
+  const [balance, setBalance] = useState<CreditBalance | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getMyCredits()
+      .then((b) => active && setBalance(b))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const costs = Object.fromEntries(
+    CREDIT_ACTIONS.map((a) => [a, balance?.costs?.[a] ?? catalogCosts[a]]),
+  ) as CreditCosts;
+  const resetTime = balance ? resetTimeLabel(balance.resetsAt) : '00:00';
+  return {
+    balance,
+    /** Minutos de llamada que alcanzan (null mientras carga). */
+    voiceMinutes: balance ? voiceMinutesFor(balance, costs) : null,
+    upgradeText: balance?.nextPlan ? upgradeMessage(balance, getPlan(balance.nextPlan.planId).name) : null,
+    callBlockedText: actionBlockedText('VoiceMinute', resetTime),
+    canStillChat: !balance || balance.remaining >= costs.ChatMessage,
+  };
+}
+
+/**
  * Pantalla de llamada con NekoAI (port de NekoVoiceCall de la web). Se abre desde el botón de
  * llamada, el widget del escritorio o el atajo del ícono (econeko://llamar) y llama al tiro.
  */
 export default function VoiceCallScreen({ onClose }: Props) {
   const call = useVoiceCall();
   const { status, summary, start, hangUp } = call;
+  const credits = useCallCredits();
+  const creditsBlocked = status === 'error' && call.creditsExhausted;
   const scrollRef = useRef<ScrollView>(null);
 
   // Datos de transferencia que NekoAI dejó "en pantalla": se abren solos al llegar y se pueden volver a abrir
@@ -89,13 +135,38 @@ export default function VoiceCallScreen({ onClose }: Props) {
         <View className="flex-row items-center justify-between px-5 pt-3">
           <View>
             <Text className="text-sm font-bold text-white">NekoAI</Text>
-            <Text className="text-xs text-neutral-400">
-              {status === 'connecting' ? 'Conectando…' : formatTime(summary?.seconds ?? call.elapsed)}
-            </Text>
+            {!creditsBlocked && (
+              <Text className="text-xs text-neutral-400">
+                {status === 'connecting' ? 'Conectando…' : formatTime(summary?.seconds ?? call.elapsed)}
+              </Text>
+            )}
           </View>
         </View>
 
-        {status === 'ended' && summary ? (
+        {/* Queda alrededor de un minuto de créditos: aviso visible para que la llamada no se corte de golpe */}
+        {inCall && call.nearCreditsLimit && (
+          <View
+            accessibilityRole="alert"
+            className="mt-4 flex-row items-center gap-2 self-center rounded-full border border-amber-300/30 bg-amber-400/15 px-4 py-2"
+          >
+            <Hourglass size={16} color={colors.amber400} />
+            <Text className="text-sm font-semibold text-amber-200">Te queda alrededor de 1 minuto</Text>
+          </View>
+        )}
+
+        {creditsBlocked ? (
+          <CallCreditsBlocked
+            message={credits.callBlockedText}
+            canStillChat={credits.canStillChat}
+            upgradeText={credits.upgradeText}
+            hasNextPlan={!!credits.balance?.nextPlan}
+            onClose={onClose}
+            onPlans={() => {
+              onClose();
+              router.push('/planes');
+            }}
+          />
+        ) : status === 'ended' && summary ? (
           <CallSummary
             summary={summary}
             error={call.error}
@@ -108,20 +179,16 @@ export default function VoiceCallScreen({ onClose }: Props) {
             <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-red-500/15">
               <AlertCircle size={32} color={colors.red400} />
             </View>
-            <Text className="mb-2 text-lg font-bold text-white">
-              {call.creditsExhausted ? 'Se acabaron tus créditos de hoy' : STATUS_TEXT.error}
-            </Text>
+            <Text className="mb-2 text-lg font-bold text-white">{STATUS_TEXT.error}</Text>
             <Text className="mb-8 text-center text-sm text-neutral-400">{call.error}</Text>
             <View className="flex-row gap-3">
               <Pressable onPress={onClose} className="rounded-full bg-white/10 px-5 py-3 active:bg-white/20">
                 <Text className="text-sm font-bold text-white">Cerrar</Text>
               </Pressable>
-              {!call.creditsExhausted && (
-                <Pressable onPress={start} className="flex-row items-center gap-2 rounded-full bg-green-500 px-5 py-3 active:bg-green-600">
-                  <Phone size={16} color={colors.neutral900} />
-                  <Text className="text-sm font-bold text-neutral-900">Volver a llamar</Text>
-                </Pressable>
-              )}
+              <Pressable onPress={start} className="flex-row items-center gap-2 rounded-full bg-green-500 px-5 py-3 active:bg-green-600">
+                <Phone size={16} color={colors.neutral900} />
+                <Text className="text-sm font-bold text-neutral-900">Volver a llamar</Text>
+              </Pressable>
             </View>
           </View>
         ) : (
@@ -142,6 +209,9 @@ export default function VoiceCallScreen({ onClose }: Props) {
                     : STATUS_TEXT[status]}
               </Text>
               {status === 'speaking' && <Text className="mt-1 text-xs text-neutral-500">Toca al gato para interrumpirlo</Text>}
+              {status === 'connecting' && credits.voiceMinutes !== null && credits.voiceMinutes > 0 && (
+                <Text className="mt-2 text-xs text-neutral-400">{voiceMinutesLabel(credits.voiceMinutes)}</Text>
+              )}
               {call.warning && <Text className="mt-2 text-xs text-amber-300">{call.warning}</Text>}
               {call.error && <Text className="mt-2 text-center text-xs text-red-300">{call.error}</Text>}
 
@@ -375,5 +445,48 @@ function CallSummary({
         )}
       </View>
     </ScrollView>
+  );
+}
+
+/**
+ * No alcanzan los créditos para llamar (la API la rechazó): qué pasó, cuándo se recargan y, si hay plan siguiente,
+ * cómo tener más. Nunca un error genérico (igual que la web).
+ */
+function CallCreditsBlocked({
+  message,
+  canStillChat,
+  upgradeText,
+  hasNextPlan,
+  onClose,
+  onPlans,
+}: {
+  message: string;
+  canStillChat: boolean;
+  upgradeText: string | null;
+  hasNextPlan: boolean;
+  onClose: () => void;
+  onPlans: () => void;
+}) {
+  return (
+    <View className="flex-1 items-center justify-center px-6">
+      <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-white/10">
+        <Moon size={32} color={colors.neutral200} />
+      </View>
+      <Text className="mb-2 text-center text-lg font-bold text-white">Por hoy no alcanza para una llamada</Text>
+      <Text className="text-center text-sm text-neutral-400">{message}</Text>
+      {canStillChat && <Text className="mt-1 text-center text-sm text-neutral-400">Mientras tanto, puedes escribirle a NekoAI.</Text>}
+      {!!upgradeText && <Text className="mt-4 text-center text-sm text-neutral-300">{upgradeText}.</Text>}
+      <View className="mt-8 flex-row gap-3">
+        <Pressable onPress={onClose} className="rounded-full bg-white/10 px-5 py-3 active:bg-white/20">
+          <Text className="text-sm font-bold text-white">Cerrar</Text>
+        </Pressable>
+        {hasNextPlan && (
+          <Pressable onPress={onPlans} className="flex-row items-center gap-2 rounded-full bg-yellow-400 px-5 py-3 active:bg-yellow-300">
+            <Crown size={16} color={colors.neutral900} />
+            <Text className="text-sm font-bold text-neutral-900">Ver planes</Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
   );
 }
