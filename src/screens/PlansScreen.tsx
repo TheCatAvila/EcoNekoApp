@@ -107,13 +107,14 @@ const COLUMN = {
     check: 'bg-neutral-900',
     checkIcon: colors.yellow400,
   },
+  // Premium: fondo dorado suave y texto oscuro (el naranja/rojo de antes se leía como un error); el dorado queda en los checks
   premium: {
-    stripe: 'bg-amber-50',
+    stripe: 'bg-yellow-50',
     head: '',
-    name: 'text-amber-700',
-    price: 'text-amber-600',
-    value: 'font-black text-amber-700',
-    check: 'bg-amber-400',
+    name: 'text-neko-ink',
+    price: 'text-neko-muted',
+    value: 'font-black text-neko-ink',
+    check: 'bg-neko-coin',
     checkIcon: colors.neutral900,
   },
 } as const;

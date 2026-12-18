@@ -18,6 +18,7 @@ export const colors = {
   amber300: '#fcd34d',
   amber400: '#fbbf24',
   amber500: '#f59e0b',
+  yellow300: '#fde047',
   yellow400: '#facc15',
   yellow500: '#eab308',
   yellow600: '#ca8a04',

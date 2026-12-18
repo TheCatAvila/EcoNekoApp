@@ -36,9 +36,9 @@ const HIGHLIGHT_ICONS: Record<PlanHighlightKey, LucideIcon> = {
 };
 
 /** Dorado de Premium (tarjeta, ícono, botón y etiqueta "N× más"). */
-const GOLD_CARD = [colors.amber50, colors.white, colors.white] as const;
-const GOLD_ICON = [colors.amber300, colors.yellow500] as const;
-const GOLD_BUTTON = [colors.amber400, colors.yellow400, colors.amber500] as const;
+const GOLD_CARD = [colors.yellow50, colors.white, colors.white] as const;
+const GOLD_ICON = [colors.yellow300, colors.nekoCoin] as const;
+const GOLD_BUTTON = [colors.yellow300, colors.nekoCoin] as const;
 
 /**
  * Colores de cada plan (igual que la web). Gratis va sobrio (gris) para que Plus y Premium se lean como el salto:
@@ -72,16 +72,16 @@ const THEME = {
     perkText: 'text-neutral-200',
   },
   premium: {
-    card: 'border-amber-300 shadow-md',
+    card: 'border-yellow-300 shadow-md',
     title: 'text-neutral-900',
     tagline: 'text-neutral-500',
     muted: 'text-neutral-500',
-    rowIcon: colors.amber500,
+    rowIcon: colors.yellow500,
     rowLabel: 'text-neutral-600',
     rowValue: 'font-black text-neutral-900',
-    divider: 'border-amber-200',
-    sectionTitle: 'text-amber-600',
-    perkCheck: colors.amber500,
+    divider: 'border-yellow-200',
+    sectionTitle: 'text-neko-muted',
+    perkCheck: colors.yellow500,
     perkText: 'text-neutral-700',
   },
 } as const;
@@ -160,16 +160,16 @@ export default function PlanCard({
       {!isFree && (
         <View
           className={`mb-6 flex-row items-center gap-2.5 rounded-2xl px-3.5 py-2.5 ${
-            featured ? 'bg-white/10' : 'border border-amber-200 bg-amber-50'
+            featured ? 'bg-white/10' : 'border border-yellow-200 bg-yellow-50'
           }`}
         >
-          <Sparkles size={16} color={featured ? colors.yellow400 : colors.amber500} />
+          <Sparkles size={16} color={featured ? colors.yellow400 : colors.yellow500} />
           <Text className={`text-lg font-black ${theme.title}`}>{formatCredits(plan.dailyCredits)}</Text>
           <Text className={`flex-1 text-xs ${featured ? 'text-neutral-300' : 'text-neutral-600'}`}>créditos de NekoAI al día</Text>
           {plan.timesFree !== null && plan.timesFree > 1 && (
             <View
               accessibilityLabel={`Unas ${plan.timesFree} veces los mensajes diarios del plan Gratis`}
-              className={`rounded-full px-2 py-0.5 ${featured ? 'bg-yellow-400' : 'bg-amber-400'}`}
+              className={`rounded-full px-2 py-0.5 ${featured ? 'bg-yellow-400' : 'bg-neko-coin'}`}
             >
               <Text className="text-[11px] font-black text-neutral-900">{plan.timesFree}× más</Text>
             </View>
@@ -178,7 +178,7 @@ export default function PlanCard({
       )}
 
       {trialDays > 0 && !ctaDisabled && (
-        <Text className={`mb-2 text-center text-xs font-bold ${featured ? 'text-yellow-400' : 'text-amber-700'}`}>
+        <Text className={`mb-2 text-center text-xs font-bold ${featured ? 'text-yellow-400' : 'text-neko-ink'}`}>
           {trialDays} días gratis · cancela cuando quieras
         </Text>
       )}
