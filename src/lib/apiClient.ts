@@ -70,6 +70,11 @@ export const API_ERROR_CODES = {
   ConsentRequired: 'CONSENT_REQUIRED',
   /** No quedan créditos de NekoAI (HTTP 402). `details` trae required, remaining, resetsAt y planId. */
   CreditsExhausted: 'CREDITS_EXHAUSTED',
+  /**
+   * Plan Gratis sin cupo para esta acción (HTTP 402). El mensaje ya viene listo para mostrar; `details` trae quota
+   * (messages | documents | calls), period (day | week | welcome), limit, used y resetsAt.
+   */
+  PlanLimitReached: 'PLAN_LIMIT_REACHED',
 } as const;
 
 export class ApiError extends Error {
@@ -103,6 +108,10 @@ export class ApiError extends Error {
 /** ¿El error es por falta de créditos de NekoAI? */
 export const isCreditsExhausted = (err: unknown): err is ApiError =>
   err instanceof ApiError && err.code === API_ERROR_CODES.CreditsExhausted;
+
+/** ¿El error es porque el plan Gratis llegó al cupo de la acción? (el mensaje ya viene listo para mostrar) */
+export const isPlanLimitReached = (err: unknown): err is ApiError =>
+  err instanceof ApiError && err.code === API_ERROR_CODES.PlanLimitReached;
 
 /** Código de negocio y sus datos ({ code, ...datos } en `errors`). */
 function extractBusinessError(payload: any): { code?: string; details?: Record<string, unknown> } {

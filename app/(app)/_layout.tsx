@@ -95,6 +95,7 @@ export default function AppLayout() {
               />
               {/* Fuera de la barra: se llega desde Inicio (plan y Mi cuenta) */}
               <Tabs.Screen name="planes" options={{ href: null, title: 'Planes' }} />
+              <Tabs.Screen name="uso" options={{ href: null, title: 'Uso de NekoAI' }} />
               <Tabs.Screen name="reportes" options={{ href: null, title: 'Reportes' }} />
               <Tabs.Screen name="cuenta" options={{ href: null, title: 'Mi cuenta' }} />
               {/* Fuera de la barra: Cheques (desde Compromisos); revisión y cierre del periodo (Mi cuenta → Rutina y la campanita) */}

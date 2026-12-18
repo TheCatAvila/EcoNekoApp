@@ -11,6 +11,7 @@ import {
   type ComparisonRow,
   type CreditAction,
   type CreditCosts,
+  type FreePlanLimits,
   type Plan,
   type PlanCatalog,
   type PlanId,
@@ -31,6 +32,8 @@ interface PlanCatalogContextType {
   /** Precio mensual más bajo de los planes pagados (para "desde $X al mes"). */
   startingMonthlyPrice: number;
   comparisonRows: ComparisonRow[];
+  /** Cupos del plan Gratis (mensajes al día, documentos y llamadas a la semana). */
+  freeLimits: FreePlanLimits;
   /** true cuando ya llegó el catálogo de la API (false = respaldo o copia guardada). */
   isLive: boolean;
 }
@@ -104,6 +107,7 @@ export function PlanCatalogProvider({ children }: { children: ReactNode }) {
         trialDays: catalog.trialDays,
         startingMonthlyPrice,
         comparisonRows,
+        freeLimits: catalog.freeLimits,
         isLive,
       }}
     >

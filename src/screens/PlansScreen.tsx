@@ -1,15 +1,39 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, Clock, ExternalLink, Minus, Sparkles, X } from 'lucide-react-native';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BarChart3,
+  CalendarCheck,
+  Check,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Minus,
+  Repeat,
+  Sparkles,
+  Wallet,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { usePlan, type PurchaseBlock } from '../context/PlanContext';
-import { formatCredits, yearlySavingsPercent, type BillingCycle, type CreditCosts, type Plan } from '../config/plans';
+import {
+  callLength,
+  formatCredits,
+  yearlySavingsPercent,
+  type BillingCycle,
+  type CreditCosts,
+  type FreePlanLimits,
+  type Plan,
+  type PlanId,
+} from '../config/plans';
+import { formatCLP } from '../lib/currency';
 import { usePlanCatalog } from '../context/PlanCatalogContext';
 import { getErrorMessage } from '../lib/apiClient';
 import { planOnboardingStorage } from '../lib/storage';
 import PlanCard from '../components/plans/PlanCard';
-import CreditsDetailCard from '../components/credits/CreditsDetailCard';
 import { BackLink } from '../components/ui/BackLink';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Screen } from '../components/ui/Screen';
@@ -19,10 +43,14 @@ import { colors } from '../components/ui/theme';
 type PaidPlanId = Exclude<Plan['id'], 'free'>;
 
 /** Preguntas frecuentes: los costos y los días de prueba vienen del catálogo vigente (GET /Plans/catalog). */
-const buildFaqs = (costs: CreditCosts, trialDays: number) => [
+const buildFaqs = (costs: CreditCosts, trialDays: number, free: FreePlanLimits) => [
   {
     q: '¿Cómo funcionan los créditos?',
-    a: `Cada plan te da créditos de NekoAI todos los días. Un mensaje usa ${formatCredits(costs.ChatMessage)}, leer un documento ${formatCredits(costs.DocumentRead)} y cada minuto de llamada ${formatCredits(costs.VoiceMinute)}. Se recargan a medianoche y no se acumulan. El resto de EcoNeko no gasta créditos.`,
+    a: `Plus y Premium te dan créditos de NekoAI todos los días. Un mensaje usa ${formatCredits(costs.ChatMessage)}, leer un documento ${formatCredits(costs.DocumentRead)} y cada segundo de llamada lo proporcional a ${formatCredits(costs.VoiceMinute)} por minuto. Se recargan a medianoche y no se acumulan. El resto de EcoNeko no gasta créditos.`,
+  },
+  {
+    q: '¿Qué incluye el plan Gratis?',
+    a: `Todas las funciones de EcoNeko y NekoAI con cupos: ${free.messagesPerDay} mensajes o notas de voz al día, ${free.documentsPerWeek} documentos leídos y ${free.callsPerWeek === 1 ? 'una llamada' : `${free.callsPerWeek} llamadas`} de hasta ${callLength(free.callSeconds)} a la semana. Tu primera semana tienes ${free.welcomeDocuments} documentos y una llamada de ${callLength(free.welcomeCallSeconds)} para dejar todo listo.`,
   },
   {
     q: '¿Qué pasa si se me acaban?',
@@ -40,9 +68,55 @@ const buildFaqs = (costs: CreditCosts, trialDays: number) => [
   },
   {
     q: '¿Qué pasa con mis datos si bajo de plan?',
-    a: 'Nada: todas las funciones siguen disponibles en todos los planes. Solo cambian los créditos diarios de NekoAI y los correos de reportes al mes.',
+    a: 'Nada: todas las funciones siguen disponibles en todos los planes. Solo cambia cuánto puedes usar a NekoAI y los correos de reportes al mes.',
   },
 ];
+
+/** Lo que tienen todos los planes (va una sola vez, bajo las tarjetas). */
+const INCLUDED_IN_ALL: { Icon: LucideIcon; label: string }[] = [
+  { Icon: Wallet, label: 'Cuentas, tarjetas y cheques ilimitados' },
+  { Icon: Sparkles, label: '"Te quedan" y guía de gasto' },
+  { Icon: CalendarCheck, label: 'Revisión y cierre del periodo' },
+  { Icon: Repeat, label: 'Detección de suscripciones' },
+  { Icon: BarChart3, label: 'Historial y gráficos completos' },
+];
+
+/** En el celular el destacado (Plus) va primero (igual que la web en pantallas chicas). */
+const CARD_ORDER: PlanId[] = ['plus', 'free', 'premium'];
+
+/**
+ * Colores de cada columna de la tabla (igual que la web): Gratis en gris (lo básico), Plus oscuro como su tarjeta
+ * y enmarcado, y Premium en dorado, con los valores en negrita para que se lea de un vistazo que son mejores.
+ */
+const COLUMN = {
+  free: {
+    stripe: 'bg-neutral-50',
+    head: '',
+    name: 'text-neutral-500',
+    price: 'text-neutral-400',
+    value: 'text-neutral-500',
+    check: 'bg-neutral-200',
+    checkIcon: colors.neutral500,
+  },
+  plus: {
+    stripe: 'bg-white border-2 border-neutral-900 rounded-2xl',
+    head: 'bg-neutral-900 rounded-t-xl',
+    name: 'text-white',
+    price: 'text-yellow-400',
+    value: 'font-black text-neutral-900',
+    check: 'bg-neutral-900',
+    checkIcon: colors.yellow400,
+  },
+  premium: {
+    stripe: 'bg-amber-50',
+    head: '',
+    name: 'text-amber-700',
+    price: 'text-amber-600',
+    value: 'font-black text-amber-700',
+    check: 'bg-amber-400',
+    checkIcon: colors.neutral900,
+  },
+} as const;
 
 const formatDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
@@ -63,8 +137,8 @@ export default function PlansScreen() {
     manageInPlay,
   } = usePlan();
   const params = useLocalSearchParams<{ onboarding?: string }>();
-  const { plans, comparisonRows, costs, trialDays: catalogTrialDays } = usePlanCatalog();
-  const faqs = buildFaqs(costs, catalogTrialDays);
+  const { plans, comparisonRows, costs, trialDays: catalogTrialDays, freeLimits } = usePlanCatalog();
+  const faqs = buildFaqs(costs, catalogTrialDays, freeLimits);
 
   // Se fija al entrar: al elegir plan se limpia la marca, pero queremos terminar el flujo igual
   const [isOnboarding, setIsOnboarding] = useState(params.onboarding === '1');
@@ -247,7 +321,7 @@ export default function PlansScreen() {
         return `Tu plan ${currentPlan.name} ya no se renueva${endsAt ? ` y termina el ${endsAt}` : ''}. Después pasas a Gratis; no se harán más cobros.`;
       }
       default:
-        return 'Estás en el plan Gratis. Mejora tu plan para tener más créditos de NekoAI cada día.';
+        return 'Estás en el plan Gratis. Mejora tu plan para usar NekoAI todos los días, sin cupos.';
     }
   })();
 
@@ -256,9 +330,9 @@ export default function PlansScreen() {
       {!isOnboarding && <BackLink />}
       {isOnboarding ? (
         <View className="items-center pt-2">
-          <View className="mb-4 flex-row items-center gap-1.5 rounded-full border border-red-100 bg-red-50 px-3 py-1">
-            <Sparkles size={14} color={colors.red600} />
-            <Text className="text-xs font-bold text-red-600">Último paso</Text>
+          <View className="mb-4 flex-row items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1">
+            <Sparkles size={14} color={colors.amber700} />
+            <Text className="text-xs font-bold text-amber-700">Último paso</Text>
           </View>
           <Text className="text-center text-3xl font-black text-neutral-900">
             {user?.firstName ? `${user.firstName}, elige` : 'Elige'} cómo quieres usar EcoNeko
@@ -338,9 +412,6 @@ export default function PlansScreen() {
         </View>
       )}
 
-      {/* Créditos de hoy (no en el onboarding: aún no ha usado nada) */}
-      {!isOnboarding && <CreditsDetailCard />}
-
       {/* Mensual / Anual */}
       <View className="items-center">
         <View accessibilityRole="radiogroup" className="flex-row rounded-2xl border border-neutral-100 bg-white p-1 shadow-sm">
@@ -373,7 +444,7 @@ export default function PlansScreen() {
 
       {/* Tarjetas */}
       <View className="gap-6 pt-3">
-        {plans.map((plan) => {
+        {CARD_ORDER.map((id) => plans.find((p) => p.id === id)!).map((plan) => {
           const cta = ctaFor(plan);
           const offer = plan.id === 'free' ? null : offerFor(plan.id, cycle);
           // La prueba gratis solo se muestra al contratar por primera vez (no al cambiar de plan)
@@ -395,6 +466,19 @@ export default function PlansScreen() {
         })}
       </View>
 
+      {/* Lo que tienen todos: una sola vez, no repetido en cada tarjeta */}
+      <View className="rounded-2xl border border-lime-100 bg-lime-50 px-5 py-4">
+        <Text className="mb-2.5 text-xs font-bold uppercase tracking-wider text-neutral-500">Todos los planes incluyen</Text>
+        <View className="gap-2">
+          {INCLUDED_IN_ALL.map(({ Icon, label }) => (
+            <View key={label} className="flex-row items-center gap-2">
+              <Icon size={16} color={colors.green600} />
+              <Text className="flex-1 text-sm text-neutral-700">{label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
       {isOnboarding && (
         <Pressable onPress={handleFree} disabled={isSavingFree} className="flex-row items-center justify-center gap-1.5 py-2">
           <Text className="text-sm font-bold text-neutral-500">Decidir después y continuar gratis</Text>
@@ -402,46 +486,68 @@ export default function PlansScreen() {
         </Pressable>
       )}
 
-      {/* Comparación */}
+      {/* Comparación: cada plan con su color (Gratis gris, Plus oscuro y enmarcado, Premium dorado) */}
       <View className="overflow-hidden rounded-3xl border border-neutral-100 bg-white shadow-sm">
         <View className="border-b border-neutral-100 px-5 py-4">
           <Text className="font-bold text-neutral-900">Compara los planes</Text>
         </View>
-        <View className="flex-row border-b border-neutral-100 px-5 py-3">
-          {plans.map((p) => (
-            <Text
-              key={p.id}
-              className={`flex-1 text-center font-black ${
-                p.id === currentPlan.id && userPlan?.hasChosenPlan ? 'text-green-700' : 'text-neutral-900'
-              }`}
-            >
-              {p.name}
-            </Text>
+        <View className="pb-3">
+          {/* Fondos de cada columna, de arriba abajo */}
+          <View pointerEvents="none" className="absolute bottom-3 left-3 right-3 top-0 flex-row">
+            {plans.map((p) => (
+              <View key={p.id} className={`flex-1 ${COLUMN[p.id].stripe}`} />
+            ))}
+          </View>
+          <View className="flex-row px-3">
+            {plans.map((p) => {
+              const col = COLUMN[p.id];
+              const isMine = p.id === currentPlan.id && userPlan?.hasChosenPlan;
+              return (
+                <View key={p.id} className={`flex-1 items-center px-1 py-3 ${col.head}`}>
+                  {!!p.highlight && (
+                    <View className="mb-1 rounded-full bg-yellow-400 px-2 py-0.5">
+                      <Text className="text-[9px] font-black uppercase tracking-wider text-neutral-900">{p.highlight}</Text>
+                    </View>
+                  )}
+                  <Text className={`font-black ${col.name}`}>{p.name}</Text>
+                  <Text className={`text-[11px] font-bold ${col.price}`}>
+                    {p.monthlyPrice > 0 ? `${formatCLP(p.monthlyPrice)}/mes` : '$0'}
+                  </Text>
+                  {isMine && <Text className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-green-600">Tu plan</Text>}
+                </View>
+              );
+            })}
+          </View>
+          {comparisonRows.map((row) => (
+            <View key={row.label} className="border-t border-neutral-100/70 px-3 py-3">
+              <Text className="mb-1.5 px-2 text-xs text-neutral-500">{row.label}</Text>
+              <View className="flex-row">
+                {plans.map((p) => {
+                  const value = row.value(p);
+                  const col = COLUMN[p.id];
+                  return (
+                    <View key={p.id} className="flex-1 items-center px-1">
+                      {typeof value === 'boolean' ? (
+                        value ? (
+                          <View
+                            accessibilityLabel="Incluido"
+                            className={`h-5 w-5 items-center justify-center rounded-full ${col.check}`}
+                          >
+                            <Check size={12} color={col.checkIcon} strokeWidth={3} />
+                          </View>
+                        ) : (
+                          <Minus size={16} color={colors.neutral300} accessibilityLabel="No incluido" />
+                        )
+                      ) : (
+                        <Text className={`text-center text-[13px] ${col.value}`}>{value}</Text>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
           ))}
         </View>
-        {comparisonRows.map((row, index) => (
-          <View key={row.label} className={`px-5 py-3 ${index > 0 ? 'border-t border-neutral-100' : ''}`}>
-            <Text className="mb-1.5 text-xs text-neutral-500">{row.label}</Text>
-            <View className="flex-row">
-              {plans.map((p) => {
-                const value = row.value(p);
-                return (
-                  <View key={p.id} className="flex-1 items-center">
-                    {typeof value === 'boolean' ? (
-                      value ? (
-                        <Check size={16} color={colors.green600} strokeWidth={3} accessibilityLabel="Incluido" />
-                      ) : (
-                        <Minus size={16} color={colors.neutral300} accessibilityLabel="No incluido" />
-                      )
-                    ) : (
-                      <Text className="text-center text-sm font-bold text-neutral-800">{value}</Text>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        ))}
       </View>
 
       {/* Preguntas */}

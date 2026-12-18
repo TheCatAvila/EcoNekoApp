@@ -237,7 +237,7 @@ export function useVoiceCall() {
 
         case 'ending':
           // Por créditos se muestra un aviso grande en la pantalla (creditsEnding); por tiempo, el texto chico
-          if (message.reason === 'credits') setCreditsEnding(true);
+          if (message.reason === 'credits' || message.reason === 'plan') setCreditsEnding(true);
           else setWarning(`La llamada se cortará en ${message.secondsLeft} segundos.`);
           break;
 
@@ -248,11 +248,12 @@ export function useVoiceCall() {
           setStatus('ending');
           if (message.reason === 'time') setWarning('Se cumplió el tiempo máximo de la llamada.');
           if (message.reason === 'credits') setWarning('Se acabaron los créditos de hoy para la llamada.');
+          if (message.reason === 'plan') setWarning('Terminó tu llamada del plan Gratis.');
           break;
 
         case 'error':
-          if (message.code === API_ERROR_CODES.CreditsExhausted) {
-            // No alcanza ni para un minuto: no se llega a conectar
+          if (message.code === API_ERROR_CODES.CreditsExhausted || message.code === API_ERROR_CODES.PlanLimitReached) {
+            // No alcanza ni para un minuto (o Gratis ya usó su llamada de la semana): no se llega a conectar
             setCreditsExhausted(true);
             finish(null, message.message);
             break;

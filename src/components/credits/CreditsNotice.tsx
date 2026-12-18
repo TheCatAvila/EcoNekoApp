@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { ArrowUpRight, Moon, Sparkles, X } from 'lucide-react-native';
 import { useCredits } from '../../context/CreditsContext';
-import { blockedText, lowCreditsText } from '../../lib/credits/creditState';
+import { freeLowText, lowCreditsText } from '../../lib/credits/creditState';
 import { colors } from '../ui/theme';
 
 const DISMISS_KEY = 'econeko_credits_notice_dismissed';
@@ -16,7 +16,7 @@ const DISMISS_KEY = 'econeko_credits_notice_dismissed';
  * Nunca muestra cuántos mensajes quedan.
  */
 export default function CreditsNotice() {
-  const { balance, level, resetTime, upgradeText } = useCredits();
+  const { balance, level, resetTime, upgradeText, free, blockedTextFor } = useCredits();
   // Clave por nivel y por día: cerrar el aviso no lo esconde para siempre
   const dismissId = balance ? `${level}|${balance.resetsAt}` : '';
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export default function CreditsNotice() {
             <Moon size={16} color={colors.neutral600} />
           </View>
           <View className="flex-1">
-            <Text className="text-sm font-bold text-neutral-800">{blockedText(resetTime)}</Text>
+            <Text className="text-sm font-bold text-neutral-800">{blockedTextFor('ChatMessage')}</Text>
             <Text className="mt-0.5 text-xs text-neutral-500">
               {upgradeText ? `${upgradeText}.` : 'Mientras tanto, todo lo demás de EcoNeko sigue funcionando.'}
             </Text>
@@ -66,7 +66,7 @@ export default function CreditsNotice() {
         <Sparkles size={16} color={colors.yellow600} />
       </View>
       <View className="flex-1 gap-1.5">
-        <Text className="text-xs font-semibold text-neutral-800">{lowCreditsText(resetTime)}</Text>
+        <Text className="text-xs font-semibold text-neutral-800">{free ? freeLowText(free) : lowCreditsText(resetTime)}</Text>
         {!!upgradeText && <Text className="text-xs text-neutral-600">{upgradeText}.</Text>}
         {upgrade}
       </View>

@@ -6,6 +6,7 @@ import { DarkButton } from '../ui/buttons';
 import { DateField, ErrorNote, Field, Input, Label, NumberInput, Select } from '../ui/form';
 import { colors } from '../ui/theme';
 import { getErrorMessage } from '../../lib/apiClient';
+import { usePlan } from '../../context/PlanContext';
 import {
   ALL_SECTIONS,
   FREQUENCY_OPTIONS,
@@ -152,6 +153,9 @@ function Choice<T extends string | number>({
 
 export default function ReportFormModal({ open, report, onClose, onSaved }: ReportFormModalProps) {
   const [form, setForm] = useState<SaveReportPayload>(newReportForm);
+  // Gratis: el reporte va sin el comentario de NekoAI (lo decide la API; aquí solo se explica)
+  const { plan } = usePlan();
+  const isFreePlan = plan.id === 'free';
   // Mientras el usuario no escriba un nombre propio, el nombre sigue a la periodicidad
   const [nameTouched, setNameTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -358,8 +362,12 @@ export default function ReportFormModal({ open, report, onClose, onSaved }: Repo
                 checked={form.sections[section.key]}
                 onToggle={() => set('sections', { ...form.sections, [section.key]: !form.sections[section.key] })}
                 title={section.label}
-                description={section.description}
-                badge={section.key === 'nekoAi' ? 'Recomendado' : undefined}
+                description={
+                  section.key === 'nekoAi' && isFreePlan
+                    ? 'En el plan Gratis el reporte llega con tus números, sin el comentario de NekoAI.'
+                    : section.description
+                }
+                badge={section.key === 'nekoAi' ? (isFreePlan ? 'Plus y Premium' : 'Recomendado') : undefined}
               />
             ))}
           </View>

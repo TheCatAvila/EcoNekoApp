@@ -4,8 +4,9 @@ import { Cat, Crown, Gem } from 'lucide-react-native';
 /*
  * Catálogo de planes (dic-2026): todos los planes tienen TODAS las funciones de EcoNeko.
  * Se diferencian solo por:
- *   - Créditos diarios de NekoAI (se recargan a medianoche hora de Chile; no se acumulan).
- *   - Correos de reportes al mes.
+ *   - Créditos diarios de NekoAI (se recargan a medianoche hora de Chile; no se acumulan). Gratis no usa créditos:
+ *     tiene cupos por acción (FreePlanLimits: mensajes al día, documentos y llamadas a la semana).
+ *   - Correos de reportes al mes (en Gratis, sin el comentario de NekoAI).
  *
  * Los NÚMEROS (precios, créditos diarios, correos al mes, días de prueba y costo de cada acción) vienen de la API:
  * GET /Plans/catalog (público), que los lee de las tablas de configuración (CAMBIOS_PRICING_CONFIG.md en EcoNekoApi).
@@ -52,6 +53,23 @@ export interface PlanCatalogEntry {
   monthlyReportEmails: number | null;
 }
 
+/**
+ * Cupos del plan Gratis (dic-2026): Gratis no usa créditos, cada acción de IA tiene su límite.
+ * Mensajes y notas de voz comparten el cupo diario; documentos y llamadas son por semana. La primera semana de la
+ * cuenta (bienvenida) tiene más documentos y una llamada más larga.
+ */
+export interface FreePlanLimits {
+  messagesPerDay: number;
+  documentsPerWeek: number;
+  callsPerWeek: number;
+  /** Duración máxima de cada llamada, en segundos. */
+  callSeconds: number;
+  welcomeDays: number;
+  welcomeDocuments: number;
+  welcomeCalls: number;
+  welcomeCallSeconds: number;
+}
+
 /** GET /Plans/catalog (PlanCatalogDto de la API). */
 export interface PlanCatalog {
   currency: string;
@@ -59,6 +77,7 @@ export interface PlanCatalog {
   trialDays: number;
   creditCosts: CreditCosts;
   plans: PlanCatalogEntry[];
+  freeLimits: FreePlanLimits;
 }
 
 /**
@@ -76,10 +95,20 @@ export const FALLBACK_CATALOG: PlanCatalog = {
     VoiceMinute: 400,
   },
   plans: [
-    { id: 'free', name: 'Gratis', monthlyPrice: null, yearlyPrice: null, dailyCredits: 1_000, monthlyReportEmails: 5 },
+    { id: 'free', name: 'Gratis', monthlyPrice: null, yearlyPrice: null, dailyCredits: 1_000, monthlyReportEmails: 2 },
     { id: 'plus', name: 'Plus', monthlyPrice: 2990, yearlyPrice: 29900, dailyCredits: 3_500, monthlyReportEmails: 12 },
     { id: 'premium', name: 'Premium', monthlyPrice: 4990, yearlyPrice: 49900, dailyCredits: 7_000, monthlyReportEmails: null },
   ],
+  freeLimits: {
+    messagesPerDay: 6,
+    documentsPerWeek: 2,
+    callsPerWeek: 1,
+    callSeconds: 120,
+    welcomeDays: 7,
+    welcomeDocuments: 5,
+    welcomeCalls: 1,
+    welcomeCallSeconds: 180,
+  },
 };
 
 export interface Plan {
@@ -96,18 +125,46 @@ export interface Plan {
   dailyCredits: number;
   /** Correos de reportes al mes. null = sin límite. */
   monthlyReportEmails: number | null;
-  /** Lo que se muestra en la tarjeta del plan */
+  /** Solo en Gratis: sus cupos por acción (no usa créditos). */
+  freeLimits?: FreePlanLimits;
+  /** Lo que se muestra en la tarjeta del plan (texto corrido; la tarjeta usa highlights). */
   features: string[];
+  /**
+   * Las mismas cuatro filas en todos los planes (mensajes, documentos, llamada, reportes), para que la diferencia se
+   * vea de un vistazo. En los pagados son alternativas del mismo saldo de créditos ("hasta ~70… o ~11… o ~8 min").
+   */
+  highlights: PlanHighlight[];
+  /** Extras que solo tiene este plan (ej: comentario de NekoAI en los reportes). */
+  perks: string[];
+  /** Pagados: cuántas veces más mensajes que Gratis (redondeado). null en Gratis. */
+  timesFree: number | null;
+}
+
+export type PlanHighlightKey = 'messages' | 'documents' | 'call' | 'reports';
+
+export interface PlanHighlight {
+  key: PlanHighlightKey;
+  label: string;
+  value: string;
 }
 
 /** Presentación de cada plan (lo que no es un número de la API). */
-const PLAN_PRESENTATION: Record<PlanId, { tagline: string; highlight?: string; Icon: LucideIcon; extraFeatures?: string[] }> = {
+const PLAN_PRESENTATION: Record<
+  PlanId,
+  { tagline: string; highlight?: string; Icon: LucideIcon; extraFeatures?: string[]; perks?: string[] }
+> = {
   free: { tagline: 'Para ordenar tus finanzas y conocer a NekoAI.', Icon: Cat },
-  plus: { tagline: 'Para usar NekoAI todos los días.', highlight: 'Más elegido', Icon: Gem },
+  plus: {
+    tagline: 'Para usar NekoAI todos los días.',
+    highlight: 'Más elegido',
+    Icon: Gem,
+    perks: ['Comentario de NekoAI en tus reportes'],
+  },
   premium: {
     tagline: 'El doble de NekoAI y reportes sin límite.',
     Icon: Crown,
     extraFeatures: ['Reportes diarios por correo'],
+    perks: ['Reportes diarios con el comentario de NekoAI'],
   },
 };
 
@@ -124,6 +181,49 @@ export const creditEquivalents = (credits: number, costs: CreditCosts) =>
 
 const emailsLabel = (emails: number | null) =>
   emails === null ? 'Correos de reportes ilimitados' : `${emails} correos de reportes al mes`;
+
+/** "2 min" / "1 min 30 s". */
+export const callLength = (seconds: number) => {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m > 0 ? `${m} min${s > 0 ? ` ${s} s` : ''}` : `${s} s`;
+};
+
+/** "1 llamada" / "2 llamadas". */
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Las cuatro filas de la tarjeta de Gratis: sus cupos fijos. */
+const freeHighlights = (l: FreePlanLimits, emails: number | null): PlanHighlight[] => [
+  { key: 'messages', label: 'Mensajes', value: `${l.messagesPerDay} al día` },
+  { key: 'documents', label: 'Documentos con IA', value: `${l.documentsPerWeek} a la semana` },
+  {
+    key: 'call',
+    label: 'Llamada',
+    value:
+      l.callsPerWeek === 1
+        ? `${callLength(l.callSeconds)} a la semana`
+        : `${l.callsPerWeek} de ${callLength(l.callSeconds)} a la semana`,
+  },
+  { key: 'reports', label: 'Reportes', value: emails === null ? 'Ilimitados' : `${emails} al mes` },
+];
+
+/** Las cuatro filas de un plan pagado: lo que alcanza con sus créditos de cada día (son alternativas). */
+const paidHighlights = (dailyCredits: number, emails: number | null, costs: CreditCosts): PlanHighlight[] => [
+  { key: 'messages', label: 'Mensajes', value: `hasta ~${actionsFor(dailyCredits, 'ChatMessage', costs)} al día` },
+  { key: 'documents', label: 'Documentos con IA', value: `o ~${actionsFor(dailyCredits, 'DocumentRead', costs)} al día` },
+  { key: 'call', label: 'Llamada', value: `o ~${actionsFor(dailyCredits, 'VoiceMinute', costs)} min al día` },
+  { key: 'reports', label: 'Reportes', value: emails === null ? 'Ilimitados' : `${emails} al mes` },
+];
+
+/** Lo que incluye Gratis, dicho en acciones (no en créditos). */
+const buildFreeFeatures = (l: FreePlanLimits, emails: number | null) => [
+  `${plural(l.messagesPerDay, 'mensaje', 'mensajes')} o notas de voz a NekoAI al día`,
+  `${plural(l.documentsPerWeek, 'documento leído', 'documentos leídos')} con IA a la semana`,
+  `${plural(l.callsPerWeek, 'llamada', 'llamadas')} con NekoAI a la semana, de hasta ${callLength(l.callSeconds)}`,
+  `Tu primera semana: ${plural(l.welcomeDocuments, 'documento', 'documentos')} y una llamada de ${callLength(l.welcomeCallSeconds)}, para dejar todo listo`,
+  `${emailsLabel(emails)} (sin el comentario de NekoAI)`,
+  'Todas las funciones de EcoNeko',
+];
 
 // Los créditos diarios se muestran destacados en la tarjeta (PlanCard); aquí va lo que alcanza a hacer
 const buildFeatures = (dailyCredits: number, emails: number | null, costs: CreditCosts, extra: string[] = []) => [
@@ -149,7 +249,20 @@ export const buildPlans = (catalog: PlanCatalog): Plan[] =>
       Icon: presentation.Icon,
       dailyCredits: entry.dailyCredits,
       monthlyReportEmails: entry.monthlyReportEmails,
-      features: buildFeatures(entry.dailyCredits, entry.monthlyReportEmails, catalog.creditCosts, presentation.extraFeatures),
+      freeLimits: id === 'free' ? catalog.freeLimits : undefined,
+      highlights:
+        id === 'free'
+          ? freeHighlights(catalog.freeLimits, entry.monthlyReportEmails)
+          : paidHighlights(entry.dailyCredits, entry.monthlyReportEmails, catalog.creditCosts),
+      perks: presentation.perks ?? [],
+      timesFree:
+        id === 'free' || catalog.freeLimits.messagesPerDay <= 0
+          ? null
+          : Math.round(actionsFor(entry.dailyCredits, 'ChatMessage', catalog.creditCosts) / catalog.freeLimits.messagesPerDay),
+      features:
+        id === 'free'
+          ? buildFreeFeatures(catalog.freeLimits, entry.monthlyReportEmails)
+          : buildFeatures(entry.dailyCredits, entry.monthlyReportEmails, catalog.creditCosts, presentation.extraFeatures),
     };
   });
 
@@ -189,11 +302,20 @@ export const normalizeCatalog = (raw: unknown): PlanCatalog | null => {
     };
   });
 
+  const rawFree = (data.freeLimits && typeof data.freeLimits === 'object' ? data.freeLimits : {}) as Record<string, unknown>;
+  const freeLimits = Object.fromEntries(
+    (Object.keys(FALLBACK_CATALOG.freeLimits) as (keyof FreePlanLimits)[]).map((k) => [
+      k,
+      isCount(rawFree[k]) ? rawFree[k] : FALLBACK_CATALOG.freeLimits[k],
+    ]),
+  ) as unknown as FreePlanLimits;
+
   return {
     currency: typeof data.currency === 'string' && data.currency ? data.currency : FALLBACK_CATALOG.currency,
     trialDays: isCount(data.trialDays) ? data.trialDays : FALLBACK_CATALOG.trialDays,
     creditCosts,
     plans,
+    freeLimits,
   };
 };
 
@@ -212,15 +334,34 @@ export type ComparisonRow = { label: string; value: (p: Plan) => string | boolea
 
 /** Filas de la tabla comparativa (las equivalencias dependen del costo de cada acción). */
 export const buildComparisonRows = (costs: CreditCosts): ComparisonRow[] => [
-  { label: 'Créditos de NekoAI por día', value: (p) => formatCredits(p.dailyCredits) },
-  { label: 'Equivale a mensajes a NekoAI', value: (p) => `Hasta unos ${actionsFor(p.dailyCredits, 'ChatMessage', costs)} al día` },
-  { label: 'O documentos leídos con IA', value: (p) => `Hasta unos ${actionsFor(p.dailyCredits, 'DocumentRead', costs)} al día` },
-  { label: 'O minutos de llamada con NekoAI', value: (p) => `Hasta unos ${actionsFor(p.dailyCredits, 'VoiceMinute', costs)} al día` },
+  // Gratis no usa créditos: tiene cupos por acción (se muestran en cada fila)
+  { label: 'Créditos de NekoAI por día', value: (p) => (p.freeLimits ? 'Cupos por acción' : formatCredits(p.dailyCredits)) },
+  {
+    label: 'Mensajes o notas de voz a NekoAI',
+    value: (p) =>
+      p.freeLimits
+        ? `${p.freeLimits.messagesPerDay} al día`
+        : `Hasta unos ${actionsFor(p.dailyCredits, 'ChatMessage', costs)} al día`,
+  },
+  {
+    label: 'Documentos leídos con IA',
+    value: (p) =>
+      p.freeLimits
+        ? `${p.freeLimits.documentsPerWeek} a la semana`
+        : `Hasta unos ${actionsFor(p.dailyCredits, 'DocumentRead', costs)} al día`,
+  },
+  {
+    label: 'Llamada',
+    value: (p) =>
+      p.freeLimits
+        ? `${p.freeLimits.callsPerWeek} a la semana, de ${callLength(p.freeLimits.callSeconds)}`
+        : `Hasta unos ${actionsFor(p.dailyCredits, 'VoiceMinute', costs)} min al día`,
+  },
   {
     label: 'Correos de reportes',
     value: (p) => (p.monthlyReportEmails === null ? 'Ilimitados' : `${p.monthlyReportEmails} al mes`),
   },
+  { label: 'Comentario de NekoAI en los reportes', value: (p) => !p.freeLimits },
   { label: 'Cuentas, tarjetas, cheques y créditos ilimitados', value: () => true },
-  { label: 'Llamada de voz con NekoAI', value: () => true },
   { label: 'Historial y gráficos completos', value: () => true },
 ];

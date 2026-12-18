@@ -8,7 +8,7 @@ import { usePlanCatalog } from './PlanCatalogContext';
 import { CREDITS_CHANGED_EVENT, type CreditsExhaustedDetail } from '../lib/apiClient';
 import { onAppEvent } from '../lib/events';
 import { CREDIT_ACTIONS, type CreditAction, type CreditCosts } from '../config/plans';
-import { getMyCredits, type CreditBalance } from '../services/creditsService';
+import { getMyCredits, type CreditBalance, type FreeUsage } from '../services/creditsService';
 import {
   actionBlockedText,
   creditLevel,
@@ -16,6 +16,12 @@ import {
   upgradeMessage,
   voiceMinutesFor,
   type CreditLevel,
+  freeBlockedText,
+  freeCallLabel,
+  freeLevel,
+  freeQuotaFor,
+  freeUpgradeText,
+  voiceMinutesLabel,
 } from '../lib/credits/creditState';
 
 interface CreditsContextType {
@@ -36,6 +42,10 @@ interface CreditsContextType {
   upgradeText: string | null;
   /** Texto cuando una acción puntual no alcanza (ej: leer un documento). */
   blockedTextFor: (action: CreditAction) => string;
+  /** Plan Gratis: sus cupos por acción (null en los planes pagados o mientras carga). */
+  free: FreeUsage | null;
+  /** Cuánto alcanza para llamar ("Te alcanza para unos 5 minutos" / "Tu llamada de esta semana dura hasta 2 min"). */
+  voiceLabel: string | null;
 }
 
 const CreditsContext = createContext<CreditsContextType | null>(null);
@@ -128,24 +138,67 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
     [balance, costs],
   );
 
+  // Gratis no usa créditos: cada acción tiene su cupo (la API decide igual)
+  const free = balance?.free ?? null;
   const canAfford = useCallback(
-    (action: CreditAction, quantity = 1) => !balance || balance.remaining >= costOf(action) * quantity,
-    [balance, costOf],
+    (action: CreditAction, quantity = 1) => {
+      if (!balance) return true;
+      if (free) return freeQuotaFor(free, action).remaining >= (action === 'VoiceMinute' ? 1 : quantity);
+      return balance.remaining >= costOf(action) * quantity;
+    },
+    [balance, free, costOf],
   );
 
   const allCosts = useMemo(
     () => Object.fromEntries(CREDIT_ACTIONS.map((a) => [a, costOf(a)])) as CreditCosts,
     [costOf],
   );
-  const level: CreditLevel = balance ? creditLevel(balance, allCosts) : 'ok';
+  const level: CreditLevel = free ? freeLevel(free) : balance ? creditLevel(balance, allCosts) : 'ok';
   const resetTime = balance ? resetTimeLabel(balance.resetsAt) : '00:00';
-  const voiceMinutes = balance ? voiceMinutesFor(balance, allCosts) : null;
-  const upgradeText = balance?.nextPlan ? upgradeMessage(balance, getPlan(balance.nextPlan.planId).name) : null;
-  const blockedTextFor = useCallback((action: CreditAction) => actionBlockedText(action, resetTime), [resetTime]);
+  // En Gratis: los minutos de su llamada (si le queda una); en los pagados: lo que alcanza con los créditos
+  const voiceMinutes = free
+    ? free.calls.remaining > 0
+      ? Math.max(1, Math.floor(free.callSeconds / 60))
+      : 0
+    : balance
+      ? voiceMinutesFor(balance, allCosts)
+      : null;
+  const voiceLabel = free
+    ? free.calls.remaining > 0
+      ? freeCallLabel(free)
+      : null
+    : voiceMinutes
+      ? voiceMinutesLabel(voiceMinutes)
+      : null;
+  const nextPlanName = balance?.nextPlan ? getPlan(balance.nextPlan.planId).name : null;
+  const upgradeText = free
+    ? nextPlanName
+      ? freeUpgradeText(nextPlanName)
+      : null
+    : balance?.nextPlan && nextPlanName
+      ? upgradeMessage(balance, nextPlanName)
+      : null;
+  const blockedTextFor = useCallback(
+    (action: CreditAction) => (free ? freeBlockedText(free, action, resetTime) : actionBlockedText(action, resetTime)),
+    [free, resetTime],
+  );
 
   return (
     <CreditsContext.Provider
-      value={{ balance, isLoading, refresh, costOf, canAfford, level, resetTime, voiceMinutes, upgradeText, blockedTextFor }}
+      value={{
+        balance,
+        isLoading,
+        refresh,
+        costOf,
+        canAfford,
+        level,
+        resetTime,
+        voiceMinutes,
+        upgradeText,
+        blockedTextFor,
+        free,
+        voiceLabel,
+      }}
     >
       {children}
     </CreditsContext.Provider>

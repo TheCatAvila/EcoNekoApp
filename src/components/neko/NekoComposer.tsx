@@ -13,7 +13,6 @@ import {
 } from 'lucide-react-native';
 import { useNekoChat, type PendingAttachment } from '../../context/NekoChatContext';
 import { useCredits } from '../../context/CreditsContext';
-import { blockedText } from '../../lib/credits/creditState';
 import { useVoiceNoteRecorder } from '../../hooks/useVoiceNoteRecorder';
 import { formatFileSize } from '../../services/documentsService';
 import { VOICE_NOTE_MAX_SECONDS } from '../../lib/voice/voiceNote';
@@ -99,7 +98,7 @@ export default function NekoComposer() {
     flashNotice,
   } = useNekoChat();
   // Sin créditos para un mensaje: el cuadro queda deshabilitado (CreditsNotice explica arriba qué pasó)
-  const { level, canAfford, blockedTextFor, resetTime } = useCredits();
+  const { level, canAfford, blockedTextFor } = useCredits();
   const blocked = level === 'blocked';
 
   const recorder = useVoiceNoteRecorder({
@@ -149,7 +148,7 @@ export default function NekoComposer() {
               editable={!loadingHistory && !blocked}
               placeholder={
                 blocked
-                  ? blockedText(resetTime)
+                  ? blockedTextFor('ChatMessage')
                   : attachments.length > 0
                   ? 'Agrega un comentario (opcional), ej: "la pagué con débito"'
                   : 'Pregúntale a NekoAI, anota un gasto o adjunta un documento…'

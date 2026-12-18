@@ -8,7 +8,6 @@ import { NekoFace } from '../brand/Brand';
 import { Gradient } from '../ui/Gradient';
 import { brandGradient, colors, warmCardGradient } from '../ui/theme';
 import { useCredits } from '../../context/CreditsContext';
-import { voiceMinutesLabel } from '../../lib/credits/creditState';
 
 /*
  * Accesos a la llamada con NekoAI dentro de la app (la llamada es la forma más rápida de anotar):
@@ -91,7 +90,7 @@ export function CallNekoFab() {
 
 export function CallNekoCard() {
   // Antes de llamar se sabe para cuánto alcanza (si es 0, la pantalla de la llamada lo explica)
-  const { voiceMinutes } = useCredits();
+  const { voiceLabel } = useCredits();
   return (
     <Gradient
       colors={warmCardGradient}
@@ -119,9 +118,7 @@ export function CallNekoCard() {
         <Phone size={18} color={colors.white} />
         <Text className="text-sm font-bold text-white">Llamar a NekoAI</Text>
       </Pressable>
-      {voiceMinutes !== null && voiceMinutes > 0 && (
-        <Text className="mt-1.5 text-center text-[11px] text-neko-muted">{voiceMinutesLabel(voiceMinutes)}</Text>
-      )}
+      {!!voiceLabel && <Text className="mt-1.5 text-center text-[11px] text-neko-muted">{voiceLabel}</Text>}
     </Gradient>
   );
 }

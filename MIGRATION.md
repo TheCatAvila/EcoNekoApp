@@ -13,6 +13,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-12-10 | `9d142ac` (Update: liquidez extendida) + notas de voz (aún sin commit en el repo web al momento de migrar) | **Fase 3:** EcoNeko v2 (el saldo del banco manda: guía de gasto, "Actualizar saldo", "Ya pagué", compromisos, cierre de período y revisión semanal, ahorro, ingresos principal/variable) y notas de voz en el chat |
 | 2026-12-17 | Rediseño de Cuentas + datos de transferencia por NekoAI (aún sin commit en el repo web al momento de migrar) | Cuentas con la tarjeta real o el logo del banco, hoja de detalle, editar tarjetas con su diseño, estados de cuenta "a mano", borrador de datos de transferencia y copia solo con los datos |
 | 2026-12-18 | `0d1f00a` (Update: créditos de IA visibles de forma progresiva) + navbar con Rutina y periodicidad de la revisión (aún sin commit en el repo web al momento de migrar) | Inicio con tarjetas por estado (`a21aadf`, `ff4d4f6`, `fd38c11`, `3a4b685`), precios y límites desde `GET /Plans/catalog` (`63dcab3`), créditos visibles de a poco (`0d1f00a`), Rutina en Mi cuenta y revisión semanal / cada 2 semanas / mensual / sin recordatorio |
+| 2026-12-18 | Uso de NekoAI, plan Gratis con cupos, llamada que se cobra por segundo y rediseño de Planes (aún sin commit en el repo web al momento de migrar) | Página Uso de NekoAI con gráficos, cupos por acción del plan Gratis (mensajes al día, documentos y llamada a la semana, semana de bienvenida), cierre de la llamada por el plan, Planes con tarjetas iguales, franja "Todos los planes incluyen", tabla con color por plan y Premium en dorado |
 
 ## Equivalencias principales
 
@@ -394,6 +395,28 @@ Solo JavaScript: **no hace falta un build nuevo de EAS**. Necesita la API con la
 - El asistente flotante de la web (Neko con poses, globo con consejos al azar y "ok" al confirmar): en la app el botón
   flotante es la llamada. Sus consejos al azar (`RANDOM_TIPS` en `nekoTips.ts` de la web) no se copiaron.
 - El simulador de créditos de desarrollo (`econekoCredits` en la consola del navegador).
+
+### A revisar en el teléfono
+- No se pudo abrir en un dispositivo aquí: el chequeo de tipos no suma errores (quedan los 6 de antes) y
+  `npx expo export --platform android` arma el bundle sin errores.
+
+## Uso de NekoAI, plan Gratis con cupos y rediseño de Planes (2026-12-18)
+
+Solo JavaScript: **no hace falta un build nuevo de EAS**. Necesita la API con `GET /credits/usage`, `free` en
+`GET /credits/me`, `freeLimits` en `GET /Plans/catalog` y el error `PLAN_LIMIT_REACHED` (migración `PlanGratisCupos`).
+Con una API antigua la app sigue funcionando: Gratis se ve como antes (créditos) y Uso de NekoAI muestra el error al
+cargar el historial.
+
+| Pieza | Archivos |
+|---|---|
+| **Uso de NekoAI** (en Mi cuenta, bajo el plan): créditos de hoy, filtro 7 / 30 / 90 días, totales, "En qué gastas tus créditos" con barras por acción y "Créditos por día" apilado con la línea del plan; se toca un día para ver su detalle. En Gratis, cantidades en vez de créditos | `screens/CreditsUsageScreen.tsx` y `components/credits/CreditUsageCharts.tsx` (nuevos), `app/(app)/uso.tsx`, `app/(app)/_layout.tsx`, `screens/AccountScreen.tsx`, `services/creditsService.ts` (`getCreditUsage`) |
+| **Plan Gratis con cupos**: mensajes del día, documentos y llamada de la semana (más en la primera semana). El chat dice cuántos mensajes quedan, avisa con 2 y se bloquea con el texto de lo que se acabó y cuándo vuelve. Los 402 `PLAN_LIMIT_REACHED` muestran el mensaje de la API | `config/plans.ts` y `lib/credits/creditState.ts` (iguales que la web), `context/CreditsContext.tsx` (`free`, `voiceLabel`), `context/PlanCatalogContext.tsx` (`freeLimits`), `lib/apiClient.ts` (`isPlanLimitReached`), `context/NekoChatContext.tsx`, `components/neko/NekoComposer.tsx`, `components/credits/CreditsNotice.tsx`, `CreditsIndicator.tsx`, `CreditsDetailCard.tsx` (cupos de Gratis) |
+| **Llamada en Gratis**: "Tu llamada de esta semana dura hasta 2 min", aviso "Ya casi termina tu llamada", cierre `plan_limit` ("Terminó tu llamada del plan Gratis") y "Ya usaste tu llamada" con cuándo vuelve | `services/voiceService.ts`, `hooks/useVoiceCall.ts`, `screens/VoiceCallScreen.tsx`, `components/neko/CallNeko.tsx` |
+| Reportes en Gratis: la sección de NekoAI explica que el reporte llega sin su comentario | `components/reports/ReportFormModal.tsx` |
+| **Planes rediseñados**: las tres tarjetas con las mismas cuatro filas (mensajes, documentos, llamada, reportes), "N× más" en los pagados, Plus primero, Premium en dorado; franja "Todos los planes incluyen"; tabla con color por plan (Gratis gris, Plus oscuro y enmarcado, Premium dorado) y precio bajo cada nombre; preguntas con el plan Gratis; "Último paso" en dorado. El detalle de créditos pasó a Uso de NekoAI | `components/plans/PlanCard.tsx`, `screens/PlansScreen.tsx`, `components/ui/theme.ts` (`amber200`, `amber300`) |
+
+### Quedan fuera a propósito
+- La ventana de pago de Mercado Pago de la web (en la app se paga con Google Play).
 
 ### A revisar en el teléfono
 - No se pudo abrir en un dispositivo aquí: el chequeo de tipos no suma errores (quedan los 6 de antes) y

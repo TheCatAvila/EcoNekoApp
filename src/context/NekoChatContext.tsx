@@ -23,7 +23,7 @@ import {
   type SendChatMessageResponseDto,
 } from '../services/chatService';
 import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
-import { isCreditsExhausted, type PickedFile } from '../lib/apiClient';
+import { isCreditsExhausted, isPlanLimitReached, type PickedFile } from '../lib/apiClient';
 import { useCredits } from './CreditsContext';
 import { actionBlockedText, resetTimeLabel } from '../lib/credits/creditState';
 import type { CreditAction } from '../config/plans';
@@ -126,7 +126,10 @@ const NekoChatContext = createContext<NekoChatContextValue | null>(null);
 const buildErrorMessage = (err: unknown, creditAction: CreditAction = 'ChatMessage', chatMessageCost = 0): ChatMessage => ({
   id: `err-${Date.now()}`,
   role: 'assistant',
-  content: isCreditsExhausted(err)
+  // Gratis sin cupo: la API ya dice qué se acabó y cuándo vuelve
+  content: isPlanLimitReached(err)
+    ? err.message
+    : isCreditsExhausted(err)
     ? actionBlockedText(
         typeof err.details?.remaining === 'number' && err.details.remaining >= chatMessageCost ? creditAction : 'ChatMessage',
         resetTimeLabel(typeof err.details?.resetsAt === 'string' ? err.details.resetsAt : ''),

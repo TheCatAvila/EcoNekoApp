@@ -39,6 +39,8 @@ export type VoiceEndReason =
   | 'gemini_error'
   | 'setup_failed'
   | 'credits_limit'
+  // Plan Gratis: terminó su llamada corta, o ya no le quedan llamadas esta semana
+  | 'plan_limit'
   | 'no_credits'
   | 'error';
 
@@ -50,8 +52,9 @@ export type VoiceServerMessage =
   | { type: 'tool'; name: string }
   | { type: 'drafts'; drafts: AiDraft[] }
   | { type: 'cards'; cards: AiUiCard[] }
-  | { type: 'hangup'; reason?: 'time' | 'credits' }
-  | { type: 'ending'; reason: 'time' | 'credits'; secondsLeft: number }
+  // 'plan': terminó la llamada corta del plan Gratis
+  | { type: 'hangup'; reason?: 'time' | 'credits' | 'plan' | null }
+  | { type: 'ending'; reason: 'time' | 'credits' | 'plan'; secondsLeft: number }
   | { type: 'error'; message: string; code?: string; resetsAt?: string }
   | { type: 'summary'; conversationId: number | null; reason: VoiceEndReason; drafts: AiDraft[]; cards?: AiUiCard[] };
 

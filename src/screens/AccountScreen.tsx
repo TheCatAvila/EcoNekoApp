@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { BellRing, CalendarCheck, ChevronRight, Crown, FileText, Flag, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { BarChart3, BellRing, CalendarCheck, ChevronRight, Crown, FileText, Flag, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import { getErrorMessage } from '../lib/apiClient';
@@ -152,8 +152,14 @@ export default function AccountScreen() {
         <MenuRow
           icon={<Crown size={18} color={isFree ? colors.amber600 : colors.yellow400} />}
           label={isFree ? 'Mejorar plan' : `Plan ${plan.name}`}
-          detail={isFree ? 'Más créditos de NekoAI cada día' : paidWith ? `Pagado con ${paidWith}` : undefined}
+          detail={isFree ? 'Usa NekoAI todos los días, sin cupos' : paidWith ? `Pagado con ${paidWith}` : undefined}
           onPress={() => router.push('/planes')}
+        />
+        <MenuRow
+          icon={<BarChart3 size={18} color={colors.neutral700} />}
+          label="Uso de NekoAI"
+          detail={isFree ? 'Tus cupos y en qué usas NekoAI' : 'Tus créditos y en qué los usas'}
+          onPress={() => router.push('/uso')}
           last
         />
       </View>

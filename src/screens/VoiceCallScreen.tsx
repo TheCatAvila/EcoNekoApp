@@ -21,6 +21,9 @@ import { CREDIT_ACTIONS, type CreditCosts } from '../config/plans';
 import { getMyCredits, type CreditBalance } from '../services/creditsService';
 import {
   actionBlockedText,
+  freeBlockedText,
+  freeCallLabel,
+  freeUpgradeText,
   resetTimeLabel,
   upgradeMessage,
   voiceMinutesFor,
@@ -68,13 +71,38 @@ function useCallCredits() {
     CREDIT_ACTIONS.map((a) => [a, balance?.costs?.[a] ?? catalogCosts[a]]),
   ) as CreditCosts;
   const resetTime = balance ? resetTimeLabel(balance.resetsAt) : '00:00';
+  // Gratis no usa créditos: tiene una llamada corta por semana (la API decide igual)
+  const free = balance?.free ?? null;
+  const voiceMinutes = free
+    ? free.calls.remaining > 0
+      ? Math.max(1, Math.floor(free.callSeconds / 60))
+      : 0
+    : balance
+      ? voiceMinutesFor(balance, costs)
+      : null;
+  const nextPlanName = balance?.nextPlan ? getPlan(balance.nextPlan.planId).name : null;
   return {
     balance,
+    free,
     /** Minutos de llamada que alcanzan (null mientras carga). */
-    voiceMinutes: balance ? voiceMinutesFor(balance, costs) : null,
-    upgradeText: balance?.nextPlan ? upgradeMessage(balance, getPlan(balance.nextPlan.planId).name) : null,
-    callBlockedText: actionBlockedText('VoiceMinute', resetTime),
-    canStillChat: !balance || balance.remaining >= costs.ChatMessage,
+    voiceMinutes,
+    /** "Te alcanza para unos 5 minutos" / "Tu llamada de esta semana dura hasta 2 min". */
+    voiceLabel: free
+      ? free.calls.remaining > 0
+        ? freeCallLabel(free)
+        : null
+      : voiceMinutes
+        ? voiceMinutesLabel(voiceMinutes)
+        : null,
+    upgradeText: free
+      ? nextPlanName
+        ? freeUpgradeText(nextPlanName)
+        : null
+      : balance?.nextPlan && nextPlanName
+        ? upgradeMessage(balance, nextPlanName)
+        : null,
+    callBlockedText: free ? freeBlockedText(free, 'VoiceMinute', resetTime) : actionBlockedText('VoiceMinute', resetTime),
+    canStillChat: !balance || (free ? free.messages.remaining > 0 : balance.remaining >= costs.ChatMessage),
   };
 }
 
@@ -150,12 +178,15 @@ export default function VoiceCallScreen({ onClose }: Props) {
             className="mt-4 flex-row items-center gap-2 self-center rounded-full border border-amber-300/30 bg-amber-400/15 px-4 py-2"
           >
             <Hourglass size={16} color={colors.amber400} />
-            <Text className="text-sm font-semibold text-amber-200">Te queda alrededor de 1 minuto</Text>
+            <Text className="text-sm font-semibold text-amber-200">
+              {credits.free ? 'Ya casi termina tu llamada' : 'Te queda alrededor de 1 minuto'}
+            </Text>
           </View>
         )}
 
         {creditsBlocked ? (
           <CallCreditsBlocked
+            title={credits.free ? 'Ya usaste tu llamada' : 'Por hoy no alcanza para una llamada'}
             message={credits.callBlockedText}
             canStillChat={credits.canStillChat}
             upgradeText={credits.upgradeText}
@@ -209,8 +240,8 @@ export default function VoiceCallScreen({ onClose }: Props) {
                     : STATUS_TEXT[status]}
               </Text>
               {status === 'speaking' && <Text className="mt-1 text-xs text-neutral-500">Toca al gato para interrumpirlo</Text>}
-              {status === 'connecting' && credits.voiceMinutes !== null && credits.voiceMinutes > 0 && (
-                <Text className="mt-2 text-xs text-neutral-400">{voiceMinutesLabel(credits.voiceMinutes)}</Text>
+              {status === 'connecting' && !!credits.voiceLabel && (
+                <Text className="mt-2 text-xs text-neutral-400">{credits.voiceLabel}</Text>
               )}
               {call.warning && <Text className="mt-2 text-xs text-amber-300">{call.warning}</Text>}
               {call.error && <Text className="mt-2 text-center text-xs text-red-300">{call.error}</Text>}
@@ -401,7 +432,11 @@ function CallSummary({
           )}
           <View className="flex-1">
             <Text className="text-lg font-bold text-neutral-900">
-              {summary.reason === 'time_limit' ? 'Se cumplió el tiempo de la llamada' : 'Llamada terminada'}
+              {summary.reason === 'time_limit'
+                ? 'Se cumplió el tiempo de la llamada'
+                : summary.reason === 'plan_limit'
+                  ? 'Terminó tu llamada del plan Gratis'
+                  : 'Llamada terminada'}
             </Text>
             <Text className="text-xs text-neutral-500">
               {total === 0
@@ -453,6 +488,7 @@ function CallSummary({
  * cómo tener más. Nunca un error genérico (igual que la web).
  */
 function CallCreditsBlocked({
+  title,
   message,
   canStillChat,
   upgradeText,
@@ -460,6 +496,7 @@ function CallCreditsBlocked({
   onClose,
   onPlans,
 }: {
+  title: string;
   message: string;
   canStillChat: boolean;
   upgradeText: string | null;
@@ -472,7 +509,7 @@ function CallCreditsBlocked({
       <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-white/10">
         <Moon size={32} color={colors.neutral200} />
       </View>
-      <Text className="mb-2 text-center text-lg font-bold text-white">Por hoy no alcanza para una llamada</Text>
+      <Text className="mb-2 text-center text-lg font-bold text-white">{title}</Text>
       <Text className="text-center text-sm text-neutral-400">{message}</Text>
       {canStillChat && <Text className="mt-1 text-center text-sm text-neutral-400">Mientras tanto, puedes escribirle a NekoAI.</Text>}
       {!!upgradeText && <Text className="mt-4 text-center text-sm text-neutral-300">{upgradeText}.</Text>}
