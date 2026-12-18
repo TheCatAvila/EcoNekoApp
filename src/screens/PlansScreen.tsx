@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, PanResponder, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   AlertTriangle,
@@ -22,6 +22,7 @@ import { usePlan, type PurchaseBlock } from '../context/PlanContext';
 import {
   callLength,
   formatCredits,
+  monthlyEquivalent,
   yearlySavingsPercent,
   type BillingCycle,
   type CreditCosts,
@@ -81,42 +82,48 @@ const INCLUDED_IN_ALL: { Icon: LucideIcon; label: string }[] = [
   { Icon: BarChart3, label: 'Historial y gráficos completos' },
 ];
 
-/** En el celular el destacado (Plus) va primero (igual que la web en pantallas chicas). */
-const CARD_ORDER: PlanId[] = ['plus', 'free', 'premium'];
-
 /**
  * Colores de cada columna de la tabla (igual que la web): Gratis en gris (lo básico), Plus oscuro como su tarjeta
- * y enmarcado, y Premium en dorado, con los valores en negrita para que se lea de un vistazo que son mejores.
+ * y Premium en dorado, con los valores en negrita para que se lea de un vistazo que son mejores.
+ * En el celular cada valor va en su propia "baldosa" y el nombre de la fila va arriba, a todo el ancho y sin
+ * fondos detrás (antes las franjas de color y el marco de Plus cruzaban el texto de la fila).
  */
 const COLUMN = {
   free: {
-    stripe: 'bg-neutral-50',
     head: '',
     name: 'text-neutral-500',
     price: 'text-neutral-400',
+    tile: 'bg-neutral-50',
     value: 'text-neutral-500',
     check: 'bg-neutral-200',
     checkIcon: colors.neutral500,
   },
   plus: {
-    stripe: 'bg-white border-2 border-neutral-900 rounded-2xl',
-    head: 'bg-neutral-900 rounded-t-xl',
+    head: 'bg-neutral-900',
     name: 'text-white',
     price: 'text-yellow-400',
-    value: 'font-black text-neutral-900',
-    check: 'bg-neutral-900',
-    checkIcon: colors.yellow400,
+    tile: 'bg-neutral-900',
+    value: 'font-black text-white',
+    check: 'bg-yellow-400',
+    checkIcon: colors.neutral900,
   },
   // Premium: fondo dorado suave y texto oscuro (el naranja/rojo de antes se leía como un error); el dorado queda en los checks
   premium: {
-    stripe: 'bg-yellow-50',
-    head: '',
+    head: 'bg-yellow-50 border border-yellow-200',
     name: 'text-neko-ink',
     price: 'text-neko-muted',
+    tile: 'bg-yellow-50 border border-yellow-200',
     value: 'font-black text-neko-ink',
     check: 'bg-neko-coin',
     checkIcon: colors.neutral900,
   },
+} as const;
+
+/** Cómo se ve cada pestaña del selector de planes cuando está elegida. */
+const TAB_SELECTED = {
+  free: { box: 'bg-white border border-neutral-300', name: 'text-neutral-900', price: 'text-neutral-500' },
+  plus: { box: 'bg-neutral-900', name: 'text-white', price: 'text-yellow-400' },
+  premium: { box: 'bg-neko-coin', name: 'text-neutral-900', price: 'text-neutral-800' },
 } as const;
 
 const formatDate = (iso: string | null | undefined) =>
@@ -152,6 +159,30 @@ export default function PlansScreen() {
   const [buyingPlan, setBuyingPlan] = useState<PaidPlanId | null>(null);
   const [isSavingFree, setIsSavingFree] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+
+  // Se ve un plan a la vez (antes eran las tres tarjetas una bajo la otra y había que bajar mucho).
+  // Parte en Plus (el más elegido), o en Premium si ya lo tienes.
+  const [selectedId, setSelectedId] = useState<PlanId>(currentPlan.id === 'premium' ? 'premium' : 'plus');
+  useEffect(() => {
+    if (currentPlan.id === 'premium') setSelectedId('premium');
+  }, [currentPlan.id]);
+
+  // Deslizar la tarjeta a los lados también cambia de plan
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+        onPanResponderRelease: (_, g) => {
+          if (Math.abs(g.dx) < 60) return;
+          setSelectedId((id) => {
+            const ids = plans.map((p) => p.id);
+            const next = ids.indexOf(id) + (g.dx < 0 ? 1 : -1);
+            return ids[Math.min(Math.max(next, 0), ids.length - 1)];
+          });
+        },
+      }),
+    [plans],
+  );
 
   useEffect(() => {
     if (userPlan?.cycle) setCycle(userPlan.cycle);
@@ -443,9 +474,34 @@ export default function PlansScreen() {
         <Text className="text-center text-xs text-neutral-500">{store.error}</Text>
       )}
 
-      {/* Tarjetas */}
-      <View className="gap-6 pt-3">
-        {CARD_ORDER.map((id) => plans.find((p) => p.id === id)!).map((plan) => {
+      {/* Selector de plan: una tarjeta a la vez */}
+      <View accessibilityRole="tablist" className="flex-row gap-1.5 rounded-2xl border border-neutral-100 bg-white p-1.5 shadow-sm">
+        {plans.map((p) => {
+          const selected = p.id === selectedId;
+          const style = TAB_SELECTED[p.id];
+          const isMine = p.id === currentPlan.id && Boolean(userPlan?.hasChosenPlan);
+          const price = p.monthlyPrice > 0 ? formatCLP(cycle === 'yearly' ? monthlyEquivalent(p, 'yearly') : p.monthlyPrice) : '$0';
+          return (
+            <Pressable
+              key={p.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${p.name}, ${price} al mes${isMine ? ', tu plan' : ''}`}
+              onPress={() => setSelectedId(p.id)}
+              className={`flex-1 items-center rounded-xl px-1 py-2.5 ${selected ? style.box : 'active:bg-neutral-50'}`}
+            >
+              {isMine && <View className="absolute right-2 top-2 h-2 w-2 rounded-full bg-green-500" />}
+              <Text className={`text-sm font-black ${selected ? style.name : 'text-neutral-500'}`}>{p.name}</Text>
+              <Text className={`text-[11px] font-bold ${selected ? style.price : 'text-neutral-400'}`}>{price}/mes</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Tarjeta del plan elegido */}
+      <View className="-mt-2 pt-3" {...swipe.panHandlers}>
+        {(() => {
+          const plan = plans.find((p) => p.id === selectedId) ?? plans[0];
           const cta = ctaFor(plan);
           const offer = plan.id === 'free' ? null : offerFor(plan.id, cycle);
           // La prueba gratis solo se muestra al contratar por primera vez (no al cambiar de plan)
@@ -464,7 +520,16 @@ export default function PlansScreen() {
               onSelect={() => (plan.id === 'free' ? handleFree() : handleBuy(plan.id))}
             />
           );
-        })}
+        })()}
+        {/* Puntos: en qué plan vas (y que se puede deslizar) */}
+        <View className="mt-3 flex-row justify-center gap-1.5">
+          {plans.map((p) => (
+            <View
+              key={p.id}
+              className={`h-1.5 rounded-full ${p.id === selectedId ? 'w-5 bg-neutral-900' : 'w-1.5 bg-neutral-300'}`}
+            />
+          ))}
+        </View>
       </View>
 
       {/* Lo que tienen todos: una sola vez, no repetido en cada tarjeta */}
@@ -492,22 +557,17 @@ export default function PlansScreen() {
         <View className="border-b border-neutral-100 px-5 py-4">
           <Text className="font-bold text-neutral-900">Compara los planes</Text>
         </View>
-        <View className="pb-3">
-          {/* Fondos de cada columna, de arriba abajo */}
-          <View pointerEvents="none" className="absolute bottom-3 left-3 right-3 top-0 flex-row">
-            {plans.map((p) => (
-              <View key={p.id} className={`flex-1 ${COLUMN[p.id].stripe}`} />
-            ))}
-          </View>
-          <View className="flex-row px-3">
+        <View className="px-3 pb-3">
+          {/* Encabezado: nombre y precio de cada plan */}
+          <View className="flex-row gap-1.5 pt-3">
             {plans.map((p) => {
               const col = COLUMN[p.id];
               const isMine = p.id === currentPlan.id && userPlan?.hasChosenPlan;
               return (
-                <View key={p.id} className={`flex-1 items-center px-1 py-3 ${col.head}`}>
+                <View key={p.id} className={`flex-1 items-center justify-end rounded-xl px-1 py-2.5 ${col.head}`}>
                   {!!p.highlight && (
-                    <View className="mb-1 rounded-full bg-yellow-400 px-2 py-0.5">
-                      <Text className="text-[9px] font-black uppercase tracking-wider text-neutral-900">{p.highlight}</Text>
+                    <View className="mb-1 rounded-full bg-yellow-400 px-1.5 py-0.5">
+                      <Text className="text-[8px] font-black uppercase tracking-wider text-neutral-900">{p.highlight}</Text>
                     </View>
                   )}
                   <Text className={`font-black ${col.name}`}>{p.name}</Text>
@@ -520,14 +580,15 @@ export default function PlansScreen() {
             })}
           </View>
           {comparisonRows.map((row) => (
-            <View key={row.label} className="border-t border-neutral-100/70 px-3 py-3">
-              <Text className="mb-1.5 px-2 text-xs text-neutral-500">{row.label}</Text>
-              <View className="flex-row">
+            <View key={row.label} className="pt-3.5">
+              {/* El nombre de la fila va solo, a todo el ancho: nada lo cruza */}
+              <Text className="mb-1.5 px-1 text-xs font-semibold text-neutral-500">{row.label}</Text>
+              <View className="flex-row gap-1.5">
                 {plans.map((p) => {
                   const value = row.value(p);
                   const col = COLUMN[p.id];
                   return (
-                    <View key={p.id} className="flex-1 items-center px-1">
+                    <View key={p.id} className={`min-h-[40px] flex-1 items-center justify-center rounded-xl px-1.5 py-2 ${col.tile}`}>
                       {typeof value === 'boolean' ? (
                         value ? (
                           <View
@@ -540,7 +601,7 @@ export default function PlansScreen() {
                           <Minus size={16} color={colors.neutral300} accessibilityLabel="No incluido" />
                         )
                       ) : (
-                        <Text className={`text-center text-[13px] ${col.value}`}>{value}</Text>
+                        <Text className={`text-center text-[12px] leading-4 ${col.value}`}>{value}</Text>
                       )}
                     </View>
                   );
