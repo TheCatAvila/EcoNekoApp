@@ -33,7 +33,8 @@ export default function AuthLayout({
   };
 
   return (
-    <Screen contentClassName="flex-grow justify-center p-4 py-6">
+    // Con 'bottom': sin barra de pestañas, el pie ("Crear cuenta") quedaba bajo los botones del teléfono
+    <Screen edges={['top', 'left', 'right', 'bottom']} contentClassName="flex-grow justify-center p-4 py-6">
       <View className="w-full max-w-md self-center">
         {backTo && (
           <Pressable onPress={goBack} hitSlop={8} className="mb-6 flex-row items-center gap-2">

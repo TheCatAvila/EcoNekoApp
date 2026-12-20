@@ -67,7 +67,10 @@ export async function getGoogleIdToken(): Promise<string | null> {
       throw new Error('Necesitas Google Play Services actualizado para entrar con Google.');
     }
     if (err instanceof Error && !code) throw err;
-    throw new Error('No se pudo iniciar sesión con Google. Inténtalo de nuevo.');
+    // Código 10 (DEVELOPER_ERROR): la huella SHA-1 con que se firmó esta versión no está en el client ID Android
+    // de Google Cloud (pasa con cada keystore nuevo: EAS, Play App Signing). Se muestra el código para reconocerlo.
+    if (__DEV__) console.warn('[EcoNeko] Google Sign-In falló:', code, err);
+    throw new Error(`No se pudo iniciar sesión con Google${code ? ` (código ${code})` : ''}. Inténtalo de nuevo.`);
   }
 }
 
