@@ -77,7 +77,10 @@ function CardTitle({ tone, Icon, title }: { tone: Tone; Icon: LucideIcon; title:
   );
 }
 
-/** Tarjeta de un número: etiqueta, monto y una línea de contexto. */
+/**
+ * Tarjeta de un número, compacta: las tres van en una sola fila (como en la web), así el inicio no se come la
+ * primera vista. Ícono arriba, etiqueta (hasta 2 líneas), monto que se achica si no cabe y una pista corta.
+ */
 function StatCard({
   label,
   value,
@@ -97,31 +100,50 @@ function StatCard({
 }) {
   const t = TONES[tone];
   return (
-    <Gradient
-      colors={[t.from, colors.white, colors.white]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ borderRadius: 16, borderWidth: 1, borderColor: t.border, padding: 18, overflow: 'hidden' }}
-    >
-      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 4, backgroundColor: t.stripe }} />
-      <View className="flex-row items-center justify-between gap-2">
-        <Text numberOfLines={1} className="flex-1 text-xs font-semibold text-neutral-600">
+    <View className="flex-1" accessible accessibilityLabel={`${label}: ${value}. ${hint}`}>
+      <Gradient
+        colors={[t.from, colors.white, colors.white]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          flex: 1,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: t.border,
+          paddingHorizontal: 10,
+          paddingTop: 12,
+          paddingBottom: 10,
+          overflow: 'hidden',
+        }}
+      >
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 3, backgroundColor: t.stripe }} />
+        <View className={`h-6 w-6 items-center justify-center rounded-lg ${t.chip}`}>
+          <Icon size={13} color={t.icon} />
+        </View>
+        {/* Alto fijo de 2 líneas: así los montos de las tres tarjetas quedan a la misma altura */}
+        <Text
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+          className="mt-1.5 text-[11px] font-semibold leading-[14px] text-neutral-600"
+          style={{ height: 28 }}
+        >
           {label}
         </Text>
-        <View className={`h-8 w-8 items-center justify-center rounded-xl ${t.chip}`}>
-          <Icon size={16} color={t.icon} />
-        </View>
-      </View>
-      <Text className={`mt-1 text-2xl font-bold ${valueClass}`} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-      <View className="mt-1 flex-row items-center justify-between gap-2">
-        <Text numberOfLines={1} className="flex-1 text-xs text-neutral-500">
+        <Text
+          className={`text-lg font-bold ${valueClass}`}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+        >
+          {value}
+        </Text>
+        <Text numberOfLines={2} className="mt-0.5 text-[10px] leading-[13px] text-neutral-500">
           {hint}
         </Text>
-        {badge}
-      </View>
-    </Gradient>
+        {badge && <View className="mt-1">{badge}</View>}
+      </Gradient>
+    </View>
   );
 }
 
@@ -236,8 +258,8 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
         </View>
       )}
 
-      {/* 1. Los números, en tarjetas sobrias */}
-      <View className="gap-3">
+      {/* 1. Los números, en una sola fila de tarjetas compactas (como en la web) */}
+      <View className="flex-row items-stretch gap-2">
         <StatCard
           label="Te quedan"
           value={formatCLP(guide.remaining)}
@@ -255,7 +277,7 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
           value={formatCLP(guide.dailyRecommended)}
           tone={guide.isInDeficit ? 'amber' : 'coin'}
           Icon={CalendarClock}
-          hint={guide.isInDeficit ? 'Solo gastos esenciales por ahora' : 'Para llegar tranquilo a tu próximo ingreso'}
+          hint={guide.isInDeficit ? 'Solo lo esencial por ahora' : 'Para llegar tranquilo a tu ingreso'}
         />
         {hasNextIncome && (
           <StatCard
@@ -266,9 +288,11 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
             Icon={Waves}
             hint={afterDate ? `El ${formatGuideDate(afterDate)}` : 'Con lo que te llega'}
             badge={
-              <View className="flex-row items-center gap-1.5">
+              <View className="flex-row items-center gap-1">
                 <View className={`h-1.5 w-1.5 rounded-full ${nextIncomeTone.dot}`} />
-                <Text className={`text-[11px] font-semibold ${nextIncomeTone.amount}`}>{nextIncomeTone.label}</Text>
+                <Text numberOfLines={1} className={`text-[10px] font-semibold ${nextIncomeTone.amount}`}>
+                  {nextIncomeTone.label}
+                </Text>
               </View>
             }
           />
