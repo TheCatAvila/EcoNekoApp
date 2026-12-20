@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+  <application>
+    <!-- shortService: hasta ~3 min, sin permiso especial; justo lo que dura enviar una nota de voz -->
+    <service
+      android:name=".VoiceNoteSendService"
+      android:exported="false"
+      android:foregroundServiceType="shortService" />
+  </application>
+</manifest>

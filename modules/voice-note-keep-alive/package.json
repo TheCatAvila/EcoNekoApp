@@ -1,0 +1,6 @@
+{
+  "name": "voice-note-keep-alive",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mantiene la app con red mientras se envía una nota de voz del widget (servicio en primer plano de Android)"
+}

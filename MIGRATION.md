@@ -219,12 +219,38 @@ Agrega una pantalla nativa (`plugins/withVoiceNoteActivity.js`) y `expo-notifica
 Los borradores **no se confirman** desde el widget: quedan en la bandeja, como todo lo que propone NekoAI.
 
 ### Para tener en cuenta
-- La tarjeta se cierra apenas se envía y la respuesta llega por notificación. El envío sigue mientras Android
-  mantenga viva la app en segundo plano (unos segundos bastan); si el sistema la cierra justo en ese momento,
-  la nota se pierde sin aviso. Si pasa seguido, la alternativa es dejar la tarjeta abierta hasta la respuesta.
+- La tarjeta se cierra apenas se envía y la respuesta llega por notificación. Mientras se envía corre un servicio
+  en primer plano (ver "Arreglo: la nota de voz del widget avisaba error" más abajo).
 - Sin permiso de notificaciones, el resultado se avisa con un mensaje corto (Toast).
 - En un build de desarrollo (expo-dev-client), abre primero la app conectada a Metro y después usa el widget:
   la tarjeta usa el mismo JavaScript que la app.
+
+### Arreglo: la nota de voz del widget avisaba error aunque creaba el borrador (2026-12-20)
+
+**Síntoma:** después de cada nota de voz del widget llegaba "No se pudo enviar tu nota de voz · No se pudo conectar
+con el servidor", pero el borrador igual aparecía en la bandeja (y "Toca para grabarla de nuevo" lo duplicaba y
+volvía a cobrar).
+
+**Causa:** desde Android 15 el sistema le corta la red a una app ~5 s después de pasar a segundo plano, salvo que
+tenga un servicio en primer plano o use WorkManager. La tarjeta se cierra apenas se graba: la subida alcanzaba a
+llegar a la API (que transcribía, creaba el borrador y cobraba), pero la respuesta llega 15-25 s después y para
+entonces el `fetch` ya fallaba. La API no tenía nada que arreglar.
+
+**Arreglo:** módulo local `modules/voice-note-keep-alive` (Expo Modules, se enlaza solo). Durante el envío corre un
+servicio en primer plano tipo `shortService` (hasta ~3 min, sin permisos nuevos) con una notificación silenciosa
+"Enviando tu nota de voz…" que se quita al llegar la respuesta. Parte en `sendWidgetVoiceNote` antes del primer
+`await`, con la tarjeta todavía visible (Android no deja partirlo desde segundo plano).
+
+Además, si el envío falla sin respuesta del servidor (status 0), el aviso ya no dice "grábala de nuevo": dice que
+revises la bandeja, porque NekoAI puede haberla anotado igual, y tocarlo abre la bandeja.
+
+| Pieza | Archivos |
+|---|---|
+| Servicio en primer plano + módulo para encenderlo/apagarlo desde JS | `modules/voice-note-keep-alive/` (`VoiceNoteSendService.kt`, `VoiceNoteKeepAliveModule.kt`, `AndroidManifest.xml`, `index.ts`) |
+| Encender durante el envío, apagar al terminar; aviso de status 0 | `src/widget/voiceNote/sendWidgetVoiceNote.ts` |
+
+Código nativo nuevo: **hay que hacer un build nuevo de EAS** (`npm run build:dev`). En un build anterior el módulo no
+existe y el envío sigue como antes (sin el servicio).
 
 ## Widgets "Te quedan hoy" y "NekoAI" (2026-12-10, solo Android)
 
