@@ -27,6 +27,7 @@
       "android": {
         "buildType": "app-bundle"
       },
+      "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_ECONEKOAPI_BASE_URL": "https://econekoapi-qa-161905376902.us-central1.run.app/api",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "161905376902-864nklasj7q4mk216011g4rsthu2p86u.apps.googleusercontent.com"
@@ -40,6 +41,20 @@
     },
     "production": {
       "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
+    },
+    "qa-play": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
     }
   }
 }
