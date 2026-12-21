@@ -160,12 +160,7 @@ export default function DashboardScreen() {
               {isFree ? 'Mejorar' : plan.name}
             </Text>
           </Pressable>
-          <NotificationsBell
-            habit={habit}
-            onHabitChanged={fetchHabit}
-            accounts={summary?.accounts}
-            oldestDataDate={summary?.oldestDataDate}
-          />
+          <NotificationsBell habit={habit} onHabitChanged={fetchHabit} />
           {/* Mi cuenta también reúne la Rutina: un punto ámbar si la revisión o el cierre están pendientes */}
           <Pressable
             onPress={() => router.push('/cuenta')}

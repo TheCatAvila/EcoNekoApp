@@ -23,6 +23,7 @@ import {
   type SendChatMessageResponseDto,
 } from '../services/chatService';
 import { notifyDraftsChanged, type AiDraft } from '../services/aiDraftsService';
+import { notifyNekoOk } from '../lib/nekoEvents';
 import { isCreditsExhausted, isPlanLimitReached, type PickedFile } from '../lib/apiClient';
 import { useCredits } from './CreditsContext';
 import { actionBlockedText, resetTimeLabel } from '../lib/credits/creditState';
@@ -347,7 +348,10 @@ export function NekoChatProvider({ children }: { children: ReactNode }) {
 
     setMessages((prev) => [...prev, assistantMessage]);
     // Borradores nuevos: el aviso de la bandeja se actualiza
-    if (response.drafts?.length) notifyDraftsChanged();
+    if (response.drafts?.length) {
+      notifyDraftsChanged();
+      notifyNekoOk(); // borrador listo para tu OK
+    }
     setConversationId(response.conversationId);
 
     // La conversación queda primera en la lista (nueva o continuada)

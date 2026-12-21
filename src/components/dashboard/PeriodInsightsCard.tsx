@@ -146,9 +146,10 @@ export default function PeriodInsightsCard({ refreshKey = 0 }: Props) {
           </View>
           {data && (
             <NekoHelpButton
+              id="periodo"
               label="Lo que Neko aprendió de este periodo"
               hasNews={data.lessons.length > 0}
-              mood={data.saved < 0 ? 'docs' : 'wave'}
+              pose={data.saved < 0 ? 'thinking' : 'ok'}
               title={data.lessons.length > 0 ? 'Lo que aprendimos' : `Tu ${periodWord}`}
               text={
                 data.lessons.length > 0

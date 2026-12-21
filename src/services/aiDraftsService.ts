@@ -2,6 +2,7 @@ import { request } from '../lib/apiClient';
 import type { DetectedSubscription } from './subscriptionDetectionService';
 import type { TransferAccountKind } from './transferInfoService';
 import { emitAppEvent, onAppEvent } from '../lib/events';
+import { notifyNekoOk } from '../lib/nekoEvents';
 
 /*
  * Borradores de NekoAI (etapa 2). NekoAI solo los PROPONE; el usuario los confirma aquí.
@@ -667,6 +668,7 @@ export async function confirmDraft(id: number, payload?: AnyDraftPayload): Promi
     auth: true,
   });
   notifyDraftsChanged();
+  notifyNekoOk();
   return updated;
 }
 

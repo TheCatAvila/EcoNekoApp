@@ -15,6 +15,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-12-18 | `0d1f00a` (Update: créditos de IA visibles de forma progresiva) + navbar con Rutina y periodicidad de la revisión (aún sin commit en el repo web al momento de migrar) | Inicio con tarjetas por estado (`a21aadf`, `ff4d4f6`, `fd38c11`, `3a4b685`), precios y límites desde `GET /Plans/catalog` (`63dcab3`), créditos visibles de a poco (`0d1f00a`), Rutina en Mi cuenta y revisión semanal / cada 2 semanas / mensual / sin recordatorio |
 | 2026-12-18 | Uso de NekoAI, plan Gratis con cupos, llamada que se cobra por segundo y rediseño de Planes (aún sin commit en el repo web al momento de migrar) | Página Uso de NekoAI con gráficos, cupos por acción del plan Gratis (mensajes al día, documentos y llamada a la semana, semana de bienvenida), cierre de la llamada por el plan, Planes con tarjetas iguales, franja "Todos los planes incluyen", tabla con color por plan y Premium en dorado |
 | 2026-12-21 | Rediseño del inicio (aún sin commit en el repo web al momento de migrar) | Una sola tarjeta "Te quedan" + "Cuando llegue tu sueldo", cuotas más claras, cuentas por revisar en la campanita, gráficos en una tarjeta con pestañas y botón de ayuda de Neko en cada sección |
+| 2026-12-21 | Asistente flotante de la web (`NekoFloatingAssistant`, `NekoMascotContext`, `useNekoTipsEngine`) | Neko flotante abajo a la derecha con poses, globo, punto de avisos y consejos; al tocarlo sin nada pendiente ofrece chat, nota de voz o llamada (reemplaza el botón de llamar). La ayuda de cada sección y "Revisa tus cuentas" los dice él |
 
 ## Equivalencias principales
 
@@ -469,6 +470,30 @@ vez del punto de la mascota. El cierre del periodo sigue usando `PeriodSummaryCa
 ### A revisar en el teléfono
 - No se pudo abrir en un dispositivo aquí: el chequeo de tipos no suma errores (quedan los 6 de antes) y
   `npx expo export --platform android` arma el bundle sin errores.
+
+## Neko flotante, como en la web (2026-12-21)
+
+Solo JavaScript (y 6 imágenes nuevas en `assets/neko/`): **no hace falta un build nuevo de EAS** ni cambios en la API.
+
+| Pieza | Archivos |
+|---|---|
+| **Neko flota abajo a la derecha** sobre la barra de pestañas, con las 6 poses de la web (quieto respirando, hablando, escuchando, pensando, apuntando, "ok") y su globo de diálogo a la izquierda (título, texto, viñetas, botón, "Silenciar consejos"). Se esconde en NekoAI y con el teclado abierto; "Atrás" cierra el globo. Reemplaza al botón de llamar (`CallNekoFab`) | `components/neko/NekoFloatingAssistant.tsx` (nuevo), `components/neko/mascot/mascotConfig.ts` (nuevo), `assets/neko/*.png` (los sprites de la web), `app/(app)/_layout.tsx`, `components/neko/CallNeko.tsx` |
+| **Punto coral** cuando tiene algo que contarte: borradores por confirmar, documentos sin enviar en el chat, un consejo urgente de `/habit` o el aviso de la pantalla que no has visto. Cada toque cuenta uno ("1 de 3 · toca a Neko para ver lo siguiente") | `components/neko/NekoFloatingAssistant.tsx` |
+| **Menú al tocarlo** (lo distinto de la web, que abría el chat): cuando ya no queda nada que contar, ofrece **Ir al chat**, **Mandar un audio** y **Llamar**. "Hablar con Neko" en los globos también abre este menú | `components/neko/NekoFloatingAssistant.tsx`, `context/NekoMascotContext.tsx` (`showMenu`) |
+| **Mandar un audio**: la tarjeta del widget "Nota de voz" dentro de la app. Graba al tiro, se envía por detrás (`sendWidgetVoiceNote`: misma conversación del día, borradores a la bandeja y notificación al terminar). Neko escucha mientras grabas y piensa mientras se envía | `components/neko/VoiceNoteSheet.tsx` (nuevo) |
+| **Estado de Neko** (igual que la web): pose, globo único, avisos que publica cada pantalla (`usePublishNekoMessage`), actividad (`useReportNekoActivity`), consejos de `/habit` (cerrar con la X = no volver a insistir) y "Silenciar consejos" guardado en el teléfono | `context/NekoMascotContext.tsx` (nuevo), `lib/nekoEvents.ts` (nuevo: "ok" al confirmar un borrador o cuando NekoAI deja uno, en `aiDraftsService`, `documentsService` y `NekoChatContext`) |
+| **Consejos automáticos** con las reglas de la web: saludo la primera vez, primer globo a los 18–25 s, 4 min entre globos, sin repetir los últimos 6; capas `/habit` → la pantalla → consejos random. Los consejos de audio abren la nota de voz | `components/neko/mascot/useNekoTipsEngine.ts` (nuevo), `components/neko/nekoTips.ts` (`RANDOM_TIPS` y textos de "suéltalo aquí" pasados a "mándamelo por el chat") |
+| **Ayuda de cada sección** por el Neko flotante: el botón carita + "?" ahora hace hablar a Neko en su globo (antes se asomaba desde abajo). Queda marcado mientras su globo está abierto | `components/neko/NekoHelpButton.tsx` (prop `id` nueva, `pose` en vez de `mood`; se fue `NekoSpeechBubble`), `guide/SpendingGuideHome.tsx`, `dashboard/PeriodInsightsCard.tsx` |
+| **El inicio publica sus avisos** como la web: cómo vas (Neko lo dice solo una vez por sesión) y "Revisa tus cuentas" (sale de la campanita) | `guide/SpendingGuideHome.tsx`, `home/NotificationsBell.tsx` (sin props `accounts` ni `oldestDataDate`), `screens/DashboardScreen.tsx` |
+
+Lo que no se portó: la consola de depuración `window.__nekoDebug` de la web.
+
+### A revisar en el teléfono
+- No se pudo abrir en un dispositivo aquí: el chequeo de tipos no suma errores (quedan los 6 de antes) y
+  `npx expo export --platform android` arma el bundle con los 6 sprites.
+- Que Neko no tape el final de las listas en pantallas chicas, y el tamaño del globo con viñetas.
+- "Mandar un audio" con la app abierta: permiso de micrófono la primera vez, notificación al terminar y el punto
+  coral de Neko al quedar borradores.
 
 ## Pendiente
 

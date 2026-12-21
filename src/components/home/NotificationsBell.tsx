@@ -11,7 +11,6 @@ import {
   Inbox,
   Info,
   PartyPopper,
-  RefreshCw,
   X,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -22,7 +21,6 @@ import { openDraftsInbox, usePendingDraftsCount } from '../ai/DraftsInbox';
 import { usePageTip } from '../neko/NekoPageTip';
 import { useNekoChat } from '../../context/NekoChatContext';
 import { dismissTip, type HabitHome, type NekoTip, type TipSeverity } from '../../services/habitService';
-import { formatGuideDate, type GuideAccountStatus } from '../../services/guideService';
 
 /*
  * Campanita de avisos del inicio: junta lo que antes iba en fila sobre los números (borradores por confirmar,
@@ -43,12 +41,6 @@ interface Props {
   habit: HabitHome | null;
   /** Vuelve a pedir los consejos (después de ocultar uno). */
   onHabitChanged: () => void;
-  /**
-   * Cuentas de la guía de gasto (GET /Dashboard/guide). Las que no están al día salen como aviso "Revisa tus
-   * cuentas" (antes era una tarjeta del inicio). Solo las viejas (stale) suman al contador.
-   */
-  accounts?: GuideAccountStatus[];
-  oldestDataDate?: string | null;
 }
 
 /** Fila de aviso: ícono, título, texto, acción y (si se puede) cerrar. */
@@ -99,7 +91,7 @@ function Notice({
   );
 }
 
-export default function NotificationsBell({ habit, onHabitChanged, accounts = [], oldestDataDate }: Props) {
+export default function NotificationsBell({ habit, onHabitChanged }: Props) {
   const [open, setOpen] = useState(false);
   const [hiddenTips, setHiddenTips] = useState<string[]>([]);
   const { count: drafts } = usePendingDraftsCount();
@@ -112,10 +104,9 @@ export default function NotificationsBell({ habit, onHabitChanged, accounts = []
   // Si Neko ya trae un consejo que lleva a la revisión o al cierre, no se repite el aviso
   const reviewDue = !!(review?.notify ?? review?.isDue) && !tips.some((t) => t.actionRoute === '/revision');
   const closePending = !!close?.isPending && !tips.some((t) => t.actionRoute === '/cierre');
-  const attentionAccounts = accounts.filter((a) => a.freshness.status !== 'fresh');
-  const hasStale = attentionAccounts.some((a) => a.freshness.status === 'stale');
-  const badge = (drafts > 0 ? 1 : 0) + tips.length + (reviewDue ? 1 : 0) + (closePending ? 1 : 0) + (hasStale ? 1 : 0);
-  const empty = badge === 0 && !uploadTip.banner && attentionAccounts.length === 0;
+  // "Revisa tus cuentas" lo cuenta el Neko flotante (lo publica el inicio), como en la web
+  const badge = (drafts > 0 ? 1 : 0) + tips.length + (reviewDue ? 1 : 0) + (closePending ? 1 : 0);
+  const empty = badge === 0 && !uploadTip.banner;
 
   // Cierra la campanita antes de navegar o abrir otra ventana (dos Modal a la vez se pisan)
   const go = (action: () => void) => {
@@ -171,25 +162,6 @@ export default function NotificationsBell({ habit, onHabitChanged, accounts = []
               message="NekoAI los dejó listos: revísalos y confírmalos para que cuenten en tus números."
               actionLabel="Revisar borradores"
               onAction={() => go(openDraftsInbox)}
-            />
-          )}
-
-          {attentionAccounts.length > 0 && (
-            <Notice
-              icon={<RefreshCw size={16} color={hasStale ? colors.red600 : colors.amber700} />}
-              iconBox={hasStale ? 'bg-red-100' : 'bg-amber-100'}
-              box={hasStale ? 'bg-red-50 border-red-100' : 'bg-amber-50/60 border-amber-100'}
-              title={
-                attentionAccounts.length === 1 ? `Revisa ${attentionAccounts[0].name}` : `Revisa ${attentionAccounts.length} cuentas`
-              }
-              message={[
-                hasStale && oldestDataDate
-                  ? `Tus números usan saldos del ${formatGuideDate(oldestDataDate)}. Actualízalos para que "Te quedan" sea real.`
-                  : 'Pronto sus saldos van a quedar viejos. Un toque en "Actualizar saldo" y quedan al día.',
-                ...attentionAccounts.map((a) => `• ${a.name}: ${a.freshness.message ?? a.freshness.label.toLowerCase()}`),
-              ].join('\n')}
-              actionLabel="Ir a cuentas"
-              onAction={() => go(() => router.push('/tarjetas'))}
             />
           )}
 

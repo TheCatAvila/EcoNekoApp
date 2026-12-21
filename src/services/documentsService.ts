@@ -1,5 +1,6 @@
 import { appendFile, request, requestForm, type PickedFile } from '../lib/apiClient';
 import { notifyDraftsChanged } from './aiDraftsService';
+import { notifyNekoOk } from '../lib/nekoEvents';
 import { emitAppEvent } from '../lib/events';
 
 /*
@@ -87,7 +88,10 @@ export async function processDocument(id: number, choice?: DocumentChoice): Prom
     body: choice ?? {},
     auth: true,
   });
-  if (doc.result?.draftIds?.length) notifyDraftsChanged();
+  if (doc.result?.draftIds?.length) {
+    notifyDraftsChanged();
+    notifyNekoOk();
+  }
   notifyDocumentsChanged();
   return doc;
 }

@@ -9,6 +9,7 @@ import { colors } from '../ui/theme';
 import { Gradient } from '../ui/Gradient';
 import { NekoFace } from '../brand/Brand';
 import NekoHelpButton from '../neko/NekoHelpButton';
+import { usePublishNekoMessage } from '../../context/NekoMascotContext';
 
 interface Props {
   guide: SpendingGuide;
@@ -147,10 +148,11 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
 
   const heroTone: Tone = guide.isInDeficit ? (hasNextIncome && guide.afterNextIncome >= 0 ? 'amber' : 'red') : 'green';
 
-  // Lo que Neko opina de estos números (mismos textos que el globo del asistente en la web)
-  const neko =
+  // Lo que Neko opina de estos números: lo dice el Neko flotante (abajo a la derecha), no la pantalla. Igual que la web.
+  const neko: { tone: 'danger' | 'warning' | 'good'; good: boolean; title: string; text: string } =
     hasNextIncome && guide.afterNextIncome < 0
       ? {
+          tone: 'danger',
           good: false,
           title: 'Ojo: no alcanza',
           text: `Ni con lo que te llega alcanza para todo lo que debes: te faltarían ${formatCLP(-guide.afterNextIncome)}. Revisa qué gasto puedes pausar o qué pago puedes mover.`,
@@ -158,16 +160,19 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
       : guide.isInDeficit
         ? hasNextIncome
           ? {
+              tone: 'warning',
               good: false,
               title: 'Hoy vas en rojo',
               text: `Hoy te faltan ${formatCLP(-guide.remaining)}, pero con lo que te llega pagas todo y partes el próximo periodo con ${formatCLP(guide.afterNextIncome)}. Mientras tanto, solo lo esencial.`,
             }
           : {
+              tone: 'danger',
               good: false,
               title: 'Solo lo esencial',
               text: 'Lo que debes pagar supera tu dinero disponible: evita gastos no esenciales hasta tu próximo ingreso.',
             }
         : {
+            tone: 'good',
             good: true,
             title: 'Vas bien',
             text: `Con ${formatCLP(guide.dailyRecommended)} al día llegas tranquilo a tu próximo ingreso, con todo lo que debes ya apartado.`,
@@ -178,6 +183,42 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
     // Espera a que se dibuje la cuenta para bajar hasta ella
     setTimeout(() => onRevealWhy?.(heroY.current + whyY.current), 50);
   };
+
+  usePublishNekoMessage(
+    {
+      id: `inicio-${neko.tone}-${neko.text}`,
+      tone: neko.tone,
+      title: neko.title,
+      text: neko.text,
+      ctaLabel: 'Ver la cuenta',
+      onCtaPress: revealWhy,
+    },
+    'inicio',
+  );
+
+  // "Revisa tus cuentas" y los saldos viejos también los cuenta Neko como aviso (antes estaban en la campanita).
+  // Las cuentas viejas (stale) lo hacen un aviso de cuidado; si solo hay "por envejecer", queda tranquilo en el punto.
+  const attentionAccounts = guide.accounts.filter((a) => a.freshness.status !== 'fresh');
+  const staleAccounts = attentionAccounts.filter((a) => a.freshness.status === 'stale');
+  usePublishNekoMessage(
+    attentionAccounts.length > 0
+      ? {
+          id: `inicio-cuentas-${attentionAccounts.map((a) => `${a.accountId}:${a.freshness.status}`).join(',')}`,
+          tone: staleAccounts.length > 0 ? 'warning' : 'info',
+          order: 1,
+          title:
+            attentionAccounts.length === 1 ? `Revisa ${attentionAccounts[0].name}` : `Revisa ${attentionAccounts.length} cuentas`,
+          text:
+            staleAccounts.length > 0 && guide.oldestDataDate
+              ? `Tus números usan saldos del ${formatGuideDate(guide.oldestDataDate)}. Actualízalos para que "Te quedan" sea real.`
+              : 'Pronto sus saldos van a quedar viejos. Un toque en "Actualizar saldo" y quedan al día.',
+          points: attentionAccounts.map((a) => `${a.name}: ${a.freshness.message ?? a.freshness.label.toLowerCase()}`),
+          ctaLabel: 'Ir a cuentas',
+          onCtaPress: () => router.push('/tarjetas'),
+        }
+      : null,
+    'inicio-cuentas',
+  );
 
   /* ───────────── Cuotas ───────────── */
 
@@ -241,9 +282,9 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
           </View>
           <Text className="text-sm font-semibold text-neutral-600">Te quedan hoy</Text>
           <NekoHelpButton
+            id="te-quedan"
             label="¿Qué significan estos números?"
-            hasNews={!neko.good}
-            mood={neko.good ? 'wave' : 'docs'}
+            pose={neko.good ? 'ok' : 'pointing'}
             title={neko.title}
             text={neko.text}
             points={[
@@ -341,6 +382,7 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
               compact
               help={
                 <NekoHelpButton
+                  id="maximo-dia"
                   size={28}
                   label="¿De dónde sale el máximo al día?"
                   title="Máximo al día"
@@ -370,6 +412,7 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
               compact
               help={
                 <NekoHelpButton
+                  id="patrimonio"
                   size={28}
                   label="¿Qué es el patrimonio?"
                   title="Tu patrimonio"
@@ -410,6 +453,7 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
             title="Uso de tu cupo"
             help={
               <NekoHelpButton
+                id="cupo"
                 label="¿Qué es el uso del cupo?"
                 title="Uso de tu cupo"
                 text={`Usas el ${guide.credit.utilizationPct}% de lo que te prestan tus tarjetas y líneas. ${health.hint}`}
@@ -449,6 +493,7 @@ export default function SpendingGuideHome({ guide, onChanged, onRevealWhy }: Pro
             title="Tus cuotas"
             help={
               <NekoHelpButton
+                id="cuotas"
                 label="¿Cómo leo mis cuotas?"
                 title="Tus compras en cuotas"
                 text="Son las cuotas de compras que ya hiciste con tarjeta y que te van a cobrar en los próximos estados de cuenta."
