@@ -58,6 +58,41 @@ export function ChartCard({
   );
 }
 
+/**
+ * Marco de un gráfico: con `bare` va sin tarjeta propia (dentro de otra, ej. las pestañas del inicio) y el título
+ * se omite porque ya lo dice la pestaña; sin `bare` es la ChartCard de siempre.
+ */
+export function ChartFrame({
+  bare,
+  title,
+  subtitle,
+  actions,
+  children,
+}: {
+  bare?: boolean;
+  title: string;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  if (!bare) {
+    return (
+      <ChartCard title={title} subtitle={subtitle} actions={actions}>
+        {children}
+      </ChartCard>
+    );
+  }
+  return (
+    <View>
+      <View className="mb-3 gap-2">
+        {!!subtitle && <Text className="text-xs text-neutral-500">{subtitle}</Text>}
+        {actions}
+      </View>
+      {children}
+    </View>
+  );
+}
+
 /** Detalle del elemento tocado (en la web era un tooltip flotante al pasar el mouse). */
 export function ChartDetail({ children }: { children: ReactNode }) {
   return (

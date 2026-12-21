@@ -3,12 +3,12 @@ import { Text, View } from 'react-native';
 import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { formatCLP, formatCompactCLP } from '../../../lib/currency';
 import { niceScale, topRoundedBar, type MonthlyFlowPoint } from '../../../lib/chartCalculations';
-import { CHART_COLORS, ChartCard, ChartDetail, ChartEmpty, DetailRow, LegendItem, TAP_HINT, useLayoutWidth } from './chartKit';
+import { CHART_COLORS, ChartFrame, ChartDetail, ChartEmpty, DetailRow, LegendItem, TAP_HINT, useLayoutWidth } from './chartKit';
 
 const HEIGHT = 200;
 const M = { top: 12, right: 4, bottom: 26, left: 52 };
 
-export default function MonthlyFlowChart({ data }: { data: MonthlyFlowPoint[] }) {
+export default function MonthlyFlowChart({ data, bare }: { data: MonthlyFlowPoint[]; bare?: boolean }) {
   const { width, onLayout } = useLayoutWidth();
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -30,7 +30,8 @@ export default function MonthlyFlowChart({ data }: { data: MonthlyFlowPoint[] })
   const point = selected != null ? data[selected] : null;
 
   return (
-    <ChartCard
+    <ChartFrame
+      bare={bare}
       title="Ganaste vs gastaste"
       subtitle={`Últimos ${data.length} meses · te sobró en total ${balance >= 0 ? '+' : ''}${formatCLP(balance)}`}
       actions={
@@ -114,6 +115,6 @@ export default function MonthlyFlowChart({ data }: { data: MonthlyFlowPoint[] })
           )}
         </View>
       )}
-    </ChartCard>
+    </ChartFrame>
   );
 }

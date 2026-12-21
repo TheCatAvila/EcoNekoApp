@@ -6,11 +6,10 @@ import { request } from '../lib/apiClient';
 import { onAppEvents } from '../lib/events';
 import { DRAFTS_CHANGED_EVENT } from '../services/aiDraftsService';
 import { TRANSACTIONS_CHANGED_EVENT } from '../services/transactionsService';
-import DashboardCharts from '../components/dashboard/charts/DashboardCharts';
+import PeriodInsightsCard from '../components/dashboard/PeriodInsightsCard';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import SpendingGuideHome from '../components/guide/SpendingGuideHome';
-import PeriodSummaryCard from '../components/guide/PeriodSummaryCard';
 import OnboardingCard from '../components/habit/OnboardingCard';
 import NotificationsBell from '../components/home/NotificationsBell';
 import { getHabitHome, type HabitHome } from '../services/habitService';
@@ -161,7 +160,12 @@ export default function DashboardScreen() {
               {isFree ? 'Mejorar' : plan.name}
             </Text>
           </Pressable>
-          <NotificationsBell habit={habit} onHabitChanged={fetchHabit} />
+          <NotificationsBell
+            habit={habit}
+            onHabitChanged={fetchHabit}
+            accounts={summary?.accounts}
+            oldestDataDate={summary?.oldestDataDate}
+          />
           {/* Mi cuenta también reúne la Rutina: un punto ámbar si la revisión o el cierre están pendientes */}
           <Pressable
             onPress={() => router.push('/cuenta')}
@@ -180,7 +184,7 @@ export default function DashboardScreen() {
       {/* Primeros pasos (solo usuarios nuevos). Los demás avisos y consejos viven en la campanita */}
       {habit?.onboarding && <OnboardingCard onboarding={habit.onboarding} onChanged={fetchHabit} />}
 
-      {/* Lo importante primero: cuánto te queda */}
+      {/* Lo importante primero: cuánto te queda (Te quedan + cuando llegue tu sueldo, en una sola tarjeta) */}
       {summary && (
         <View
           onLayout={(e) => {
@@ -198,9 +202,8 @@ export default function DashboardScreen() {
         </View>
       )}
 
-      <PeriodSummaryCard refreshKey={chartsKey} />
-
-      <DashboardCharts refreshKey={chartsKey} />
+      {/* Ganaste, gastaste y en qué + mes a mes + por día: una tarjeta, un gráfico a la vez */}
+      <PeriodInsightsCard refreshKey={chartsKey} />
 
       {/* La llamada siempre está en el botón flotante; aquí, al final, como invitación */}
       <CallNekoCard />

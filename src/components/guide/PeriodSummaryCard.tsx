@@ -201,7 +201,7 @@ export default function PeriodSummaryCard({ refreshKey = 0, initialPrevious = fa
   );
 }
 
-function Stat({
+export function Stat({
   icon,
   box,
   labelClass,
@@ -240,7 +240,7 @@ interface RowProps {
   width: number;
 }
 
-function CategoryRow({ icon, chip, color, name, hint, amount, percent, width }: RowProps) {
+export function CategoryRow({ icon, chip, color, name, hint, amount, percent, width }: RowProps) {
   return (
     <View className="flex-row items-center gap-3">
       <View className={`h-8 w-8 items-center justify-center rounded-xl ${chip}`}>{icon}</View>

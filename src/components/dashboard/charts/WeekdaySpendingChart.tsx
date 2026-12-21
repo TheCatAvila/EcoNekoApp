@@ -3,12 +3,20 @@ import { Text, View } from 'react-native';
 import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { formatCLP, formatCompactCLP } from '../../../lib/currency';
 import { niceScale, topRoundedBar, type WeekdayPoint } from '../../../lib/chartCalculations';
-import { CHART_COLORS, ChartCard, ChartDetail, ChartEmpty, DetailRow, TAP_HINT, useLayoutWidth } from './chartKit';
+import { CHART_COLORS, ChartFrame, ChartDetail, ChartEmpty, DetailRow, TAP_HINT, useLayoutWidth } from './chartKit';
 
 const HEIGHT = 180;
 const M = { top: 18, right: 4, bottom: 26, left: 4 };
 
-export default function WeekdaySpendingChart({ data, periodLabel }: { data: WeekdayPoint[]; periodLabel: string }) {
+export default function WeekdaySpendingChart({
+  data,
+  periodLabel,
+  bare,
+}: {
+  data: WeekdayPoint[];
+  periodLabel: string;
+  bare?: boolean;
+}) {
   const { width, onLayout } = useLayoutWidth();
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -24,7 +32,8 @@ export default function WeekdaySpendingChart({ data, periodLabel }: { data: Week
   const point = selected != null ? data[selected] : null;
 
   return (
-    <ChartCard
+    <ChartFrame
+      bare={bare}
       title="Días en que más gastas"
       subtitle={
         grand > 0 ? (
@@ -100,6 +109,6 @@ export default function WeekdaySpendingChart({ data, periodLabel }: { data: Week
           )}
         </View>
       )}
-    </ChartCard>
+    </ChartFrame>
   );
 }

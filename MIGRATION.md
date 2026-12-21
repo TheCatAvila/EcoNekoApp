@@ -14,6 +14,7 @@ Al migrar nuevos cambios de la web, revisa los commits posteriores a la última 
 | 2026-12-17 | Rediseño de Cuentas + datos de transferencia por NekoAI (aún sin commit en el repo web al momento de migrar) | Cuentas con la tarjeta real o el logo del banco, hoja de detalle, editar tarjetas con su diseño, estados de cuenta "a mano", borrador de datos de transferencia y copia solo con los datos |
 | 2026-12-18 | `0d1f00a` (Update: créditos de IA visibles de forma progresiva) + navbar con Rutina y periodicidad de la revisión (aún sin commit en el repo web al momento de migrar) | Inicio con tarjetas por estado (`a21aadf`, `ff4d4f6`, `fd38c11`, `3a4b685`), precios y límites desde `GET /Plans/catalog` (`63dcab3`), créditos visibles de a poco (`0d1f00a`), Rutina en Mi cuenta y revisión semanal / cada 2 semanas / mensual / sin recordatorio |
 | 2026-12-18 | Uso de NekoAI, plan Gratis con cupos, llamada que se cobra por segundo y rediseño de Planes (aún sin commit en el repo web al momento de migrar) | Página Uso de NekoAI con gráficos, cupos por acción del plan Gratis (mensajes al día, documentos y llamada a la semana, semana de bienvenida), cierre de la llamada por el plan, Planes con tarjetas iguales, franja "Todos los planes incluyen", tabla con color por plan y Premium en dorado |
+| 2026-12-21 | Rediseño del inicio (aún sin commit en el repo web al momento de migrar) | Una sola tarjeta "Te quedan" + "Cuando llegue tu sueldo", cuotas más claras, cuentas por revisar en la campanita, gráficos en una tarjeta con pestañas y botón de ayuda de Neko en cada sección |
 
 ## Equivalencias principales
 
@@ -443,6 +444,27 @@ cargar el historial.
 
 ### Quedan fuera a propósito
 - La ventana de pago de Mercado Pago de la web (en la app se paga con Google Play).
+
+### A revisar en el teléfono
+- No se pudo abrir en un dispositivo aquí: el chequeo de tipos no suma errores (quedan los 6 de antes) y
+  `npx expo export --platform android` arma el bundle sin errores.
+
+## Inicio rediseñado: menos tarjetas y Neko explica cada sección (2026-12-21)
+
+Solo JavaScript: **no hace falta un build nuevo de EAS** ni cambios en la API.
+
+| Pieza | Archivos |
+|---|---|
+| **Una sola tarjeta para tu plata**: "Te quedan hoy" grande y, debajo, la franja "Te llega +$X" → "Cuando llegue tu sueldo" con su estado (No alcanza / Te recuperas / Vas bien). La cuenta paso a paso se despliega dentro de la misma tarjeta. Reemplaza las tres tarjetas en fila, la línea de lo que opina Neko, "¿Por qué este número?" y "Por recibir" | `components/guide/SpendingGuideHome.tsx` |
+| Máximo al día y patrimonio lado a lado; uso del cupo con el estado junto al % usado | `components/guide/SpendingGuideHome.tsx` |
+| **Tus cuotas**: un total ("por pagar en total · terminas en febrero") y una fila por mes, primero el próximo estado marcado "ya descontado" (más de 4 meses se resumen) | `components/guide/SpendingGuideHome.tsx` |
+| **Revisa tus cuentas** y los saldos viejos pasan a la **campanita**: un aviso con cada cuenta y "Ir a cuentas". Solo suma al contador si alguna está vieja (stale) | `components/home/NotificationsBell.tsx` (props `accounts`, `oldestDataDate`), `screens/DashboardScreen.tsx` |
+| **Un solo bloque de gráficos**: "Ganaste, gastaste y en qué" con los tres números y pestañas **En qué** / **Mes a mes** / **Por día** ("Por día" usa las fechas del periodo). "Gasto por categoría" se fue porque repetía "En qué" | `components/dashboard/PeriodInsightsCard.tsx` (nuevo), `charts/chartKit.tsx` (`ChartFrame`), `MonthlyFlowChart` y `WeekdaySpendingChart` (prop `bare`), `guide/PeriodSummaryCard.tsx` (exporta `Stat` y `CategoryRow`); se borraron `charts/DashboardCharts.tsx` y `charts/CategorySpendingChart.tsx` |
+| **Botón de ayuda de Neko** (carita + "?") en cada tarjeta del inicio: al tocarlo, Neko se asoma desde abajo con un globo (título, texto, viñetas y un botón; si no hay botón, "Hablar con Neko"). Punto amarillo cuando hay algo nuevo: "Lo que aprendimos" del periodo o cuando vas en rojo | `components/neko/NekoHelpButton.tsx` (nuevo: `NekoHelpButton`, `NekoSpeechBubble`) |
+
+Diferencias con la web: en la app no hay gato flotante que hable solo, así que el mensaje de cómo vas lo dice Neko al
+tocar la ayuda de "Te quedan hoy" (con punto amarillo si vas en rojo), y "Revisa tus cuentas" va en la campanita en
+vez del punto de la mascota. El cierre del periodo sigue usando `PeriodSummaryCard` sin cambios.
 
 ### A revisar en el teléfono
 - No se pudo abrir en un dispositivo aquí: el chequeo de tipos no suma errores (quedan los 6 de antes) y
